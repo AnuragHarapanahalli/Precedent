@@ -1,0 +1,45 @@
+// Rovo action handlers. Inputs arrive as top-level payload properties.
+// These same functions are what we'll expose over MCP (stretch, day 10).
+import { upsertDecision } from '../db/repo';
+import { precedentForText } from '../services/precedent';
+import { checkAllAssumptions } from '../jobs/staleness';
+import { getCurrentUserName } from '../services/atlassian';
+
+export async function actionGetPrecedent(payload) {
+  const matches = await precedentForText(payload.query ?? '');
+  if (!matches.length) return { found: 0, message: 'No relevant past decisions or rejected ideas found.' };
+  return {
+    found: matches.length,
+    results: matches.map((m) => ({
+      key: m.key,
+      kind: m.kind,
+      title: m.title,
+      reason: m.rationale,
+      owner: m.owner,
+      decidedAt: m.decidedAt,
+      source: m.sourceUrl,
+      mayBeOutdated: m.kind === 'needs_review',
+      evidence: m.evidence,
+      confidence: m.confidence,
+    })),
+  };
+}
+
+export async function actionRecordDecision(payload) {
+  const { dkey } = await upsertDecision({
+    kind: 'decision',
+    type: payload.type ?? 'product',
+    title: payload.title,
+    statement: payload.statement,
+    rationale: payload.rationale ?? null,
+    ownerName: await getCurrentUserName(),
+    decidedAt: new Date().toISOString(),
+    sourceType: 'rovo',
+    sourceId: `rovo-${Date.now()}`,
+  });
+  return { recorded: dkey };
+}
+
+export async function actionCheckStaleness(payload) {
+  return checkAllAssumptions({ decisionKey: payload.decisionKey || undefined });
+}

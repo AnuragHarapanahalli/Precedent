@@ -1,0 +1,154 @@
+# Precedent — Forge manifest
+# Run `forge register` once (after `forge login`) to replace app.id below.
+
+modules:
+  # ── Main surface: context card on the Jira issue view ─────────────
+  jira:issuePanel:
+    - key: precedent-issue-panel
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: Precedent
+      icon: resource:static;icon.svg
+
+  # ── Decision list + impact counter + demo controls ────────────────
+  jira:globalPage:
+    - key: precedent-decisions
+      resource: decisions-page
+      resolver:
+        function: resolver
+      render: native
+      title: Precedent
+
+  # ── One-step capture: highlight text in Confluence → Record as decision
+  confluence:contextMenu:
+    - key: precedent-record-decision
+      resource: record-decision
+      resolver:
+        function: resolver
+      render: native
+      title: Record as decision
+
+  # ── Rovo agent + reusable actions (Agent bonus; same actions → MCP later)
+  rovo:agent:
+    - key: precedent-agent
+      name: Precedent
+      description: Answers "why do we / why don't we…?" with the past decisions and
+        rejected ideas behind it, and flags decisions that may be outdated.
+      prompt: resource:prompts;agent.md
+      conversationStarters:
+        - Why don't we support CSV export?
+        - Has anyone proposed moving sessions to MongoDB before?
+        - Which decisions need review?
+      actions:
+        - get-precedent
+        - record-decision
+        - check-staleness
+
+  action:
+    - key: get-precedent
+      name: Get precedent
+      function: actionGetPrecedent
+      actionVerb: GET
+      description: Finds past decisions and rejected ideas relevant to a proposal or
+        question, with the reason, owner, status and a confidence score.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: The proposal, issue summary or question to check against past
+            decisions.
+    - key: record-decision
+      name: Record decision
+      function: actionRecordDecision
+      actionVerb: CREATE
+      description: Records a new decision with its rationale so it can be surfaced later.
+      inputs:
+        title:
+          title: Title
+          type: string
+          required: true
+          description: Short name of the decision.
+        statement:
+          title: Statement
+          type: string
+          required: true
+          description: What was decided.
+        rationale:
+          title: Rationale
+          type: string
+          required: false
+          description: Why it was decided.
+        type:
+          title: Type
+          type: string
+          required: false
+          description: One of product, vendor, policy, architecture, people.
+    - key: check-staleness
+      name: Check staleness
+      function: actionCheckStaleness
+      actionVerb: GET
+      description: Re-checks decision assumptions and lists decisions that need
+        review, with the evidence.
+      inputs:
+        decisionKey:
+          title: Decision key
+          type: string
+          required: false
+          description: Optional decision key such as DEC-3. Omit to check all.
+
+  # ── Background jobs ───────────────────────────────────────────────
+  scheduledTrigger:
+    - key: precedent-staleness-job
+      function: stalenessJob
+      interval: hour
+
+  sql:
+    - key: main
+      engine: mysql
+
+  function:
+    - key: resolver
+      handler: index.resolverHandler
+    - key: actionGetPrecedent
+      handler: index.actionGetPrecedent
+    - key: actionRecordDecision
+      handler: index.actionRecordDecision
+    - key: actionCheckStaleness
+      handler: index.actionCheckStaleness
+    - key: stalenessJob
+      handler: index.stalenessJob
+
+resources:
+  - key: issue-panel
+    path: src/frontend/issue-panel.jsx
+  - key: decisions-page
+    path: src/frontend/decisions-page.jsx
+  - key: record-decision
+    path: src/frontend/record-decision.jsx
+  - key: prompts
+    path: prompts
+  - key: static
+    path: static
+
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/c9588fd5-6269-45df-96d4-7c8fda3e5a8f
+  # One installation shared by Jira (required) and Confluence (optional), so both
+  # read and write the same Forge SQL database.
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - search:confluence

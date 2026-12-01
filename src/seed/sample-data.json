@@ -1,0 +1,137 @@
+{
+  "rejected": [
+    {
+      "summary": "Add CSV export for customer reports",
+      "description": "Sales says two enterprise prospects need CSV export of customer reports.",
+      "reason": "Raw customer data leaving the platform breaks our EU data-residency commitments. Offer the scheduled PDF report instead.",
+      "owner": "Legal (Priya Nair)",
+      "type": "policy",
+      "monthsAgo": 9,
+      "labels": ["export", "reports"]
+    },
+    {
+      "summary": "Move session storage to MongoDB",
+      "description": "Mongo would make the session schema more flexible.",
+      "reason": "Benchmarked in Q1: Postgres handles our session load with lower cost and no new ops burden. See DEC architecture page.",
+      "owner": "Platform team (Sam Ortiz)",
+      "type": "architecture",
+      "monthsAgo": 7,
+      "labels": ["sessions", "database"]
+    },
+    {
+      "summary": "Switch email marketing vendor to MailBlast",
+      "description": "MailBlast is 30% cheaper per send.",
+      "reason": "Failed the vendor security review: no SOC 2 report and no EU data processing agreement.",
+      "owner": "Procurement (Dana Lee)",
+      "type": "vendor",
+      "monthsAgo": 5,
+      "labels": ["vendor", "email"]
+    },
+    {
+      "summary": "Offer a free tier with unlimited projects",
+      "description": "Marketing wants a free tier to boost sign-ups.",
+      "reason": "Pricing review: unlimited free projects cannibalised Starter plan in the 2025 experiment. Free tier capped at 3 projects instead.",
+      "owner": "Product (Maya Chen)",
+      "type": "product",
+      "monthsAgo": 11,
+      "labels": ["pricing"]
+    },
+    {
+      "summary": "Allow customers to self-host the analytics module",
+      "description": "Two banks asked for an on-prem analytics module.",
+      "reason": "Support cost too high for a team of our size; revisit only with 5+ committed enterprise deals.",
+      "owner": "Product (Maya Chen)",
+      "type": "product",
+      "monthsAgo": 6,
+      "labels": ["analytics", "self-hosted"]
+    },
+    {
+      "summary": "Build a native mobile app for dashboards",
+      "description": "Field sales want dashboards on their phones.",
+      "reason": "Responsive web dashboards cover 90% of use per analytics; native app deferred.",
+      "owner": "Product (Maya Chen)",
+      "type": "product",
+      "monthsAgo": 4,
+      "labels": ["mobile", "dashboards"]
+    },
+    {
+      "summary": "Let interns approve expense reports",
+      "description": "Finance backlog is growing; interns could help approve.",
+      "reason": "Policy: approvals require a full-time employee with delegated authority.",
+      "owner": "Finance (Alex Kim)",
+      "type": "policy",
+      "monthsAgo": 8,
+      "labels": ["finance", "approvals"]
+    },
+    {
+      "summary": "Replace Slack with Microsoft Teams company-wide",
+      "description": "Teams is bundled in our M365 licence.",
+      "reason": "Migration cost and integration losses outweigh licence savings; reconsider at next renewal.",
+      "owner": "IT (Jordan Blake)",
+      "type": "vendor",
+      "monthsAgo": 10,
+      "labels": ["tooling"]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "export-pdf-only",
+      "title": "Customer report exports are PDF only",
+      "statement": "Customer-facing report exports are scheduled PDFs only; no raw CSV export of customer data.",
+      "rationale": "EU data-residency commitments; PDFs are rendered in-region and contain aggregated data only.",
+      "owner": "Legal (Priya Nair)",
+      "type": "policy",
+      "monthsAgo": 9,
+      "assumption": {
+        "description": "Fewer than 5 support tickets per month asking for export",
+        "jql": "project = {project} AND labels = export-request AND created >= -30d",
+        "threshold": 5
+      }
+    },
+    {
+      "id": "postgres-sessions",
+      "title": "Postgres for all session data",
+      "statement": "Session data stays in Postgres.",
+      "rationale": "Benchmarks showed adequate performance at lower cost; avoids running a second database.",
+      "owner": "Platform team (Sam Ortiz)",
+      "type": "architecture",
+      "monthsAgo": 7,
+      "assumption": {
+        "description": "Fewer than 3 session-related incidents per month",
+        "jql": "project = {project} AND labels = session-incident AND created >= -30d",
+        "threshold": 3
+      }
+    },
+    {
+      "id": "free-tier-cap",
+      "title": "Free tier capped at 3 projects",
+      "statement": "The free plan allows up to 3 projects.",
+      "rationale": "Unlimited free projects cannibalised the Starter plan in the 2025 experiment.",
+      "owner": "Product (Maya Chen)",
+      "type": "product",
+      "monthsAgo": 11
+    },
+    {
+      "id": "vendor-soc2",
+      "title": "All data-processing vendors need SOC 2",
+      "statement": "Any vendor that processes customer data must provide a SOC 2 Type II report and an EU DPA.",
+      "rationale": "Customer contracts and the 2025 security audit.",
+      "owner": "Security (Dana Lee)",
+      "type": "vendor",
+      "monthsAgo": 12
+    }
+  ],
+  "simulation": {
+    "count": 7,
+    "labels": ["export-request"],
+    "summaries": [
+      "Customer asks for CSV export of monthly report",
+      "Enterprise prospect blocked on raw data export",
+      "Support: export to spreadsheet requested again",
+      "Churn risk: customer needs data export for BI tool",
+      "Request: export customer list to CSV",
+      "Partner integration needs report export",
+      "Export feature requested in QBR"
+    ]
+  }
+}

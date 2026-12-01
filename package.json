@@ -1,0 +1,21 @@
+{
+  "name": "precedent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Precedent — know what was rejected, what was decided, and whether it still holds, before you start. A Forge app for Codegeist 2026.",
+  "main": "src/index.js",
+  "scripts": {
+    "lint": "forge lint",
+    "deploy": "forge deploy",
+    "tunnel": "forge tunnel",
+    "test": "node --no-warnings --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@forge/api": "^5.0.0",
+    "@forge/bridge": "^4.0.0",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^1.6.0",
+    "@forge/sql": "^2.0.0",
+    "react": "^18.3.1"
+  }
+}
