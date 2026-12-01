@@ -78,6 +78,9 @@ const App = () => {
         <Button isDisabled={!projectKey || !!busy} onClick={run('sim', () => invoke('simulateSixMonths', { projectKey }))}>
           {busy === 'sim' ? 'Simulating…' : 'Simulate 6 months'}
         </Button>
+        <Button isDisabled={!projectKey || !!busy} onClick={run('hints', () => invoke('enableCreateHints', { projectKey }))}>
+          {busy === 'hints' ? 'Enabling…' : 'Enable create-time hints'}
+        </Button>
       </Inline>
 
       {msg && (

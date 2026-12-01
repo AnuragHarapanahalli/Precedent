@@ -12,6 +12,15 @@ modules:
       title: Precedent
       icon: resource:static;icon.svg
 
+  # ── Create-time hint: precedents shown under Summary in the Create dialog
+  # Runs only where registered via the UI modifications REST API (see src/services/uim.js).
+  jira:uiModifications:
+    - key: precedent-create-hints
+      title: Precedent create-time hints
+      resource: uim
+      resolver:
+        function: resolver
+
   # ── Decision list + impact counter + demo controls ────────────────
   jira:globalPage:
     - key: precedent-decisions
@@ -131,7 +140,9 @@ resources:
   - key: prompts
     path: prompts
   - key: static
-    path: static
+    path: static/icons
+  - key: uim
+    path: static/uim/dist
 
 app:
   runtime:
@@ -150,5 +161,9 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    # Required as a group by jira:uiModifications (field descriptions in the Create dialog
+    # and registering where the hint runs).
+    - manage:jira-configuration
+    - manage:jira-project
     - read:confluence-content.summary
     - search:confluence

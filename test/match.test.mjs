@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractKeywords, scoreCandidates, stem, NO_REASON_PENALTY } from '../src/matching/match.js';
 import { groupRejections, isUsefulReason, normalizeSummary, parseDaciExcerpt } from '../src/services/scan-grouping.js';
+import { formatCreateHint } from '../src/matching/hint.js';
 
 test('DACI excerpt fields are parsed', () => {
   const f = parseDaciExcerpt(
@@ -70,6 +71,20 @@ test('notification-style comments are not reasons', () => {
   assert.equal(isUsefulReason('looks great!'), false);
   assert.equal(isUsefulReason('Apologies - we’re working on it'), false);
   assert.equal(isUsefulReason('Budget freeze until Q3; reuse existing devices instead.'), true);
+});
+
+test('create-dialog hint text', () => {
+  assert.equal(formatCreateHint([]), null);
+  const hint = formatCreateHint([
+    { kind: 'rejected', key: 'DEC-26', decidedAt: '2026-03-06T00:00:00Z', title: 'Add CSV export for customer reports',
+      rationale: 'Raw customer data leaving the platform breaks our EU data-residency commitments.', owner: 'Legal (Priya Nair)', occurrences: 1 },
+    { kind: 'decision', key: 'DEC-34', decidedAt: null, title: 'Customer report exports are PDF only', rationale: null, owner: null },
+    { kind: 'decision', key: 'DEC-99', title: 'x' },
+  ]);
+  assert.match(hint, /^⚠ Rejected before · DEC-26 · Mar 2026: Add CSV export/);
+  assert.match(hint, /Owner: Legal \(Priya Nair\)/);
+  assert.match(hint, /Decision in place · DEC-34: Customer report exports are PDF only — No reason recorded/);
+  assert.match(hint, /\+1 more/);
 });
 
 test('stopwords are ignored', () => {

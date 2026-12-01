@@ -5,6 +5,9 @@ import { runScan } from '../services/scan';
 import { seedSampleData, simulateSixMonths } from '../services/seed';
 import { checkAllAssumptions } from '../jobs/staleness';
 import { getCurrentUserName } from '../services/atlassian';
+import { precedentForText } from '../services/precedent';
+import { formatCreateHint } from '../matching/hint';
+import { enableCreateHints } from '../services/uim';
 
 const resolver = new Resolver();
 const siteUrl = (context) => context?.siteUrl;
@@ -45,11 +48,23 @@ resolver.define('markReviewed', async ({ payload }) => {
   return { ok: true };
 });
 
+// ── Create dialog (jira:uiModifications) ─────────────────────────────
+resolver.define('precedentHintForText', async ({ payload }) => {
+  const matches = await precedentForText(String(payload?.text ?? ''), { project: payload?.projectKey });
+  return { hint: formatCreateHint(matches), count: matches.length };
+});
+
 // ── Decisions page ───────────────────────────────────────────────────
+resolver.define('enableCreateHints', ({ payload }) => enableCreateHints(payload.projectKey));
 resolver.define('listDecisions', () => listDecisions());
 resolver.define('stats', () => stats());
 resolver.define('runScan', ({ context }) => runScan(siteUrl(context)));
-resolver.define('seedSampleData', ({ payload, context }) => seedSampleData(payload.projectKey, siteUrl(context)));
+resolver.define('seedSampleData', async ({ payload, context }) => {
+  const seeded = await seedSampleData(payload.projectKey, siteUrl(context));
+  // Turn on the create-time hint for the demo project too (best effort).
+  const hints = await enableCreateHints(payload.projectKey).catch((e) => ({ error: e.message }));
+  return { ...seeded, createHints: hints };
+});
 resolver.define('simulateSixMonths', async ({ payload }) => {
   const sim = await simulateSixMonths(payload.projectKey);
   const check = await checkAllAssumptions();
