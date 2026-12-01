@@ -1,4 +1,4 @@
-import { activeCandidates, dismissedFor, recordMatch } from '../db/repo';
+import { activeCandidates, dismissedFor, recordMatches } from '../db/repo';
 import { scoreCandidates } from '../matching/match';
 import { adfToText, getIssue } from './atlassian';
 
@@ -31,13 +31,20 @@ export async function precedentForText(text, opts = {}) {
 
 /** Precedent for a Jira issue (issue panel). Excludes the issue itself and dismissed items. */
 export async function precedentForIssue(issueKey) {
-  const issue = await getIssue(issueKey, { asUser: true });
+  const t0 = Date.now();
+  // Independent lookups run in parallel.
+  const [issue, candidates, dismissed] = await Promise.all([
+    getIssue(issueKey, { asUser: true }),
+    activeCandidates(),
+    dismissedFor(issueKey),
+  ]);
+  const t1 = Date.now();
   const text = [issue.fields.summary, adfToText(issue.fields.description), ...(issue.fields.labels ?? [])].join(' ');
-  const [candidates, dismissed] = await Promise.all([activeCandidates(), dismissedFor(issueKey)]);
   const isSelf = (c) =>
     c.source_id === issueKey || String(c.related_keys ?? '').split(',').includes(issueKey);
   const pool = candidates.filter((c) => !isSelf(c) && !dismissed.includes(c.id));
   const matches = scoreCandidates({ text, project: issue.fields.project?.key }, pool).map(shape);
-  await Promise.all(matches.map((m) => recordMatch(issueKey, m.id, m.confidence)));
+  await recordMatches(issueKey, matches);
+  console.log(`precedentForIssue ${issueKey}: lookups ${t1 - t0}ms, total ${Date.now() - t0}ms, ${candidates.length} candidates, ${matches.length} matches`);
   return matches;
 }

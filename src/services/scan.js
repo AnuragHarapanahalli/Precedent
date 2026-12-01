@@ -46,6 +46,7 @@ export async function runScan(siteUrl) {
       scopeProject: projects.length === 1 ? projects[0] : null,
       occurrences: list.length,
       relatedKeys: list.slice(0, 20).map((i) => i.key).join(','),
+      replaceReason: true,
     });
     if (created) rejected++;
   }

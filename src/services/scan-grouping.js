@@ -1,6 +1,22 @@
 // Pure helpers for the install scan (no Forge imports, so they're unit-testable).
 
-export const normalizeSummary = (s = '') =>
+// Comments that look like notifications or acknowledgements, not an explanation.
+const NOT_A_REASON = [
+  /has been changed to (a )?status/i,
+  /status of (completed|done|resolved|closed)/i,
+  /we.?re working on it/i,
+  /^(thanks|thank you|thx|ok|okay|done|noted|looks (great|good)|lgtm|\+1)\b/i,
+  /^(apologies|sorry)\b.{0,40}$/i,
+];
+const MIN_REASON_LENGTH = 20;
+
+/** True when a comment plausibly explains *why* something was rejected or decided. */
+export function isUsefulReason(text = '') {
+  const t = String(text).trim();
+  return t.length >= MIN_REASON_LENGTH && !NOT_A_REASON.some((re) => re.test(t));
+}
+
+export const normalizeSummary =(s = '') =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /**

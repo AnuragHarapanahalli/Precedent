@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractKeywords, scoreCandidates, NO_REASON_PENALTY } from '../src/matching/match.js';
-import { groupRejections, normalizeSummary, parseDaciExcerpt } from '../src/services/scan-grouping.js';
+import { extractKeywords, scoreCandidates, stem, NO_REASON_PENALTY } from '../src/matching/match.js';
+import { groupRejections, isUsefulReason, normalizeSummary, parseDaciExcerpt } from '../src/services/scan-grouping.js';
 
 test('DACI excerpt fields are parsed', () => {
   const f = parseDaciExcerpt(
@@ -37,6 +37,39 @@ test('a single shared word is not a match', () => {
     { id: 'interns', keywords: kw('Let interns approve expense reports'), rationale: 'policy' },
   ];
   assert.deepEqual(scoreCandidates({ text: 'Customer wants CSV export of reports' }, pool), []);
+});
+
+test('word forms match via stemming', () => {
+  const pool = [{ id: 'x', keywords: kw('Requesting a new mobile device'), rationale: 'budget' }];
+  const [m] = scoreCandidates({ text: 'Mobile devices requested for field sales' }, pool);
+  assert.equal(m?.candidate.id, 'x');
+  assert.deepEqual(['requests', 'requesting', 'requested', 'policies', 'boxes', 'process', 'status'].map(stem),
+    ['request', 'request', 'request', 'policy', 'box', 'process', 'status']);
+});
+
+test('generic words in the rationale do not make a match (real site data)', () => {
+  const row = (id, title, statement, rationale) => ({ id, title, rationale, keywords: kw(`${title} ${statement} ${rationale}`) });
+  const pool = [
+    row('DEC-26', 'Add CSV export for customer reports', 'Rejected: Add CSV export for customer reports',
+      'Raw customer data leaving the platform breaks our EU data-residency commitments. Offer the scheduled PDF report instead.'),
+    row('DEC-34', 'Customer report exports are PDF only',
+      'Customer-facing report exports are scheduled PDFs only; no raw CSV export of customer data.', 'EU data-residency commitments'),
+    row('DEC-37', 'All data-processing vendors need SOC 2',
+      'Any vendor that processes customer data must provide a SOC 2 Type II report and an EU DPA.', 'Customer contracts and the 2025 security audit.'),
+  ];
+  const ids = scoreCandidates({ text: 'Customer wants CSV export of reports' }, pool).map((m) => m.candidate.id);
+  assert.deepEqual(ids, ['DEC-26', 'DEC-34']);
+  // Same project must not rescue the weak SOC 2 match.
+  const inProject = pool.map((c) => ({ ...c, scope_project: 'SALES' }));
+  const ids2 = scoreCandidates({ text: 'Customer wants CSV export of reports', project: 'SALES' }, inProject).map((m) => m.candidate.id);
+  assert.deepEqual(ids2, ['DEC-26', 'DEC-34']);
+});
+
+test('notification-style comments are not reasons', () => {
+  assert.equal(isUsefulReason('"[SolarWinds] Potential Brute Force Attack" has been changed to a status of Completed'), false);
+  assert.equal(isUsefulReason('looks great!'), false);
+  assert.equal(isUsefulReason('Apologies - we’re working on it'), false);
+  assert.equal(isUsefulReason('Budget freeze until Q3; reuse existing devices instead.'), true);
 });
 
 test('stopwords are ignored', () => {

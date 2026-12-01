@@ -1,4 +1,5 @@
 import api, { route } from '@forge/api';
+import { isUsefulReason } from './scan-grouping';
 
 // asUser → results respect the viewer's permissions (used for anything shown to a user).
 // asApp  → background jobs and seeding.
@@ -68,9 +69,10 @@ export async function getLastComment(issueKey) {
     route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=5`,
     { headers: { Accept: 'application/json' } },
   );
-  // Most recent comment written by a person (skip automation/bots and empty bodies).
+  // Most recent comment by a person that actually explains something
+  // (skip automation/bots, status notifications and "looks great!"-style replies).
   const c = ((await json(res)).comments ?? []).find(
-    (x) => !/automation|bot\b/i.test(x.author?.displayName ?? '') && x.author?.accountType !== 'app' && adfToText(x.body).trim(),
+    (x) => !/automation|bot\b/i.test(x.author?.displayName ?? '') && x.author?.accountType !== 'app' && isUsefulReason(adfToText(x.body)),
   );
   return c ? { text: adfToText(c.body).trim(), author: c.author?.displayName, created: c.created } : null;
 }

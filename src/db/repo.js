@@ -32,10 +32,14 @@ export async function upsertDecision(d) {
       [d.sourceType, d.sourceId],
     );
     if (existing) {
-      // Re-scan: refresh the grouped counts and fill in a reason if we found one now.
+      // Re-scan: refresh the grouped counts. Harvested rows (replaceReason) take the
+      // freshly computed reason/owner, so a reason later judged invalid is cleared;
+      // otherwise only fill in values that were missing.
+      const reasonSql = d.replaceReason ? '?' : 'COALESCE(?, rationale)';
+      const ownerSql = d.replaceReason ? '?' : 'COALESCE(?, owner_name)';
       await q(
-        `UPDATE decision SET occurrences = ?, related_keys = ?, rationale = COALESCE(?, rationale),
-           owner_name = COALESCE(?, owner_name), source_url = COALESCE(?, source_url) WHERE id = ?`,
+        `UPDATE decision SET occurrences = ?, related_keys = ?, rationale = ${reasonSql},
+           owner_name = ${ownerSql}, source_url = COALESCE(?, source_url) WHERE id = ?`,
         [d.occurrences ?? 1, d.relatedKeys ?? null, d.rationale ?? null, d.ownerName ?? null, d.sourceUrl ?? null, existing.id],
       );
       return { id: existing.id, dkey: existing.dkey, created: false };
@@ -103,7 +107,19 @@ export async function recordMatch(issueKey, decisionId, confidence, verdict = 's
   );
 }
 
-export const dismissedFor = async (issueKey) =>
+/** Record all matches shown for an issue in a single statement. */
+export async function recordMatches(issueKey, matches) {
+  if (!matches.length) return;
+  const placeholders = matches.map(() => "(?, ?, ?, ?, 'shown')").join(', ');
+  const params = matches.flatMap((m) => [randomUUID(), issueKey, m.id, m.confidence]);
+  await q(
+    `INSERT INTO match_event (id, issue_key, decision_id, confidence, verdict) VALUES ${placeholders}
+     ON DUPLICATE KEY UPDATE confidence = VALUES(confidence)`,
+    params,
+  );
+}
+
+export const dismissedFor =async (issueKey) =>
   (await q("SELECT decision_id FROM match_event WHERE issue_key = ? AND verdict = 'dismissed'", [issueKey]))
     .map((r) => r.decision_id);
 
