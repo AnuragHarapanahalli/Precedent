@@ -20,6 +20,16 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 | Storage, shared by Jira + Confluence | Forge SQL (`decision`, `assumption`, `match_event`) | working |
 | Date/milestone check, Jira comment capture | — | todo |
 
+## Matching accuracy
+
+`npm run eval` scores 30 labelled cases (20 should match, incl. 3 hard paraphrases; 10 should not)
+against the sample data plus real demo-site rows. Current results (see [eval/RESULTS.md](eval/RESULTS.md)):
+
+- Top result correct: **95%** (19/20) · at least one correct result: **95%**
+- Precision of everything shown: **96%** · false alarms on unrelated proposals: **0%** (0/10)
+- Known gap: true synonyms with no shared words ("on-premise" vs "self-host") are missed;
+  Rovo chat can still find these because it rephrases the question.
+
 ## MCP (bonus)
 
 Endpoint: `https://mcp.atlassian.com/forge/c9588fd5-6269-45df-96d4-7c8fda3e5a8f`

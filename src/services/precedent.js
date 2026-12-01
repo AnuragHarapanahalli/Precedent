@@ -21,7 +21,7 @@ const shape = ({ candidate: c, confidence, why }) => ({
     ? null
     : c.evidence ?? (c.observed_value != null ? `${c.observed_value} vs threshold ${c.threshold}` : null),
   confidence,
-  why: `Shared terms: ${why.slice(0, 5).join(', ')}`,
+  why: `Matched on: ${why.slice(0, 5).join(', ')}`,
 });
 
 /** Precedent for free text (Rovo action, MCP). */

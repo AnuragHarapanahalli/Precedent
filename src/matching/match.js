@@ -66,6 +66,12 @@ export function scoreCandidates(proposal, candidates, { minConfidence = 35, limi
       const titleCoverage = titleTerms.length
         ? titleTerms.filter((t) => terms.has(t)).length / titleTerms.length
         : proposalCoverage;
+      // The overlap must be anchored in the precedent's title, not only its reasoning
+      // ("report rendering" vs "PDFs are rendered in-region"): two shared title words,
+      // or half the title, or one title word plus most of the proposal.
+      const titleShared = titleTerms.filter((t) => terms.has(t)).length;
+      const anchored = titleShared >= 2 || titleCoverage >= 0.5 || (titleShared >= 1 && proposalCoverage > 0.5);
+      if (titleTerms.length && !anchored) return null;
       let confidence = Math.round(
         (PROPOSAL_WEIGHT * proposalCoverage + (1 - PROPOSAL_WEIGHT) * titleCoverage) * 100,
       );

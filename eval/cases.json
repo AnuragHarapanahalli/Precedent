@@ -1,0 +1,42 @@
+{
+  "_note": "Labelled cases for the matching accuracy test. 'expect' lists acceptable precedent ids; [] means nothing should match. 'hard' marks paraphrases with little word overlap.",
+  "extraPool": [
+    { "id": "mobile-device", "title": "Requesting a new mobile device", "statement": "Rejected: Requesting a new mobile device", "rationale": null },
+    { "id": "laptop-lab", "title": "new laptop for the lab", "statement": "Rejected: new laptop for the lab", "rationale": null },
+    { "id": "new-hire-setup", "title": "Setup a new hire, John Doe, with office & badge", "statement": "Rejected: Setup a new hire", "rationale": null },
+    { "id": "enablement-daci", "title": "Enablement Experience Approach", "statement": "Option 3. Virtual Async", "rationale": "Decided via DACI (impact: High)." }
+  ],
+  "cases": [
+    { "text": "Customer wants CSV export of reports", "expect": ["rejected:Add CSV export for customer reports", "export-pdf-only"] },
+    { "text": "Let customers download their report data as a spreadsheet", "expect": ["rejected:Add CSV export for customer reports", "export-pdf-only"], "hard": true },
+    { "text": "Export customer reports to Excel", "expect": ["rejected:Add CSV export for customer reports", "export-pdf-only"] },
+    { "text": "Migrate session store to MongoDB", "expect": ["rejected:Move session storage to MongoDB", "postgres-sessions"] },
+    { "text": "Use a NoSQL database for user sessions", "expect": ["rejected:Move session storage to MongoDB", "postgres-sessions"], "hard": true },
+    { "text": "Switch our newsletter provider to MailBlast", "expect": ["rejected:Switch email marketing vendor to MailBlast"] },
+    { "text": "Evaluate a cheaper email marketing vendor", "expect": ["rejected:Switch email marketing vendor to MailBlast", "vendor-soc2"] },
+    { "text": "Launch a free plan with unlimited projects", "expect": ["rejected:Offer a free tier with unlimited projects", "free-tier-cap"] },
+    { "text": "Increase the free tier project limit", "expect": ["free-tier-cap", "rejected:Offer a free tier with unlimited projects"] },
+    { "text": "On-premise version of analytics for banks", "expect": ["rejected:Allow customers to self-host the analytics module"], "hard": true },
+    { "text": "Self-hosted analytics module for enterprise customers", "expect": ["rejected:Allow customers to self-host the analytics module"] },
+    { "text": "Native iOS app for dashboards", "expect": ["rejected:Build a native mobile app for dashboards"] },
+    { "text": "Build a mobile app so sales can see dashboards", "expect": ["rejected:Build a native mobile app for dashboards"] },
+    { "text": "Allow interns to approve expenses", "expect": ["rejected:Let interns approve expense reports"] },
+    { "text": "Move company chat from Slack to Microsoft Teams", "expect": ["rejected:Replace Slack with Microsoft Teams company-wide"] },
+    { "text": "Replace Slack", "expect": ["rejected:Replace Slack with Microsoft Teams company-wide"] },
+    { "text": "Requesting a new mobile device", "expect": ["mobile-device"] },
+    { "text": "Need a new laptop for the lab", "expect": ["laptop-lab"] },
+    { "text": "Use a vendor without SOC 2 for customer data processing", "expect": ["vendor-soc2"] },
+    { "text": "Store sessions in Postgres or something else?", "expect": ["postgres-sessions", "rejected:Move session storage to MongoDB"] },
+
+    { "text": "Fix typo on the login button", "expect": [] },
+    { "text": "Quarterly OKR planning workshop", "expect": [] },
+    { "text": "Investigate slow page load on the dashboard", "expect": [] },
+    { "text": "Rotate API keys for the payment service", "expect": [] },
+    { "text": "Write release notes for version 4.2", "expect": [] },
+    { "text": "Customer interview notes for Q4", "expect": [] },
+    { "text": "Translate the help center into Spanish", "expect": [] },
+    { "text": "Book an offsite venue for the sales kickoff", "expect": [] },
+    { "text": "Set up SSO for the HR portal", "expect": [] },
+    { "text": "Refactor the report rendering code", "expect": [] }
+  ]
+}

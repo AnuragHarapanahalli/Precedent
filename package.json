@@ -9,7 +9,8 @@
     "build:uim": "esbuild static/uim/src/index.js --bundle --minify --format=iife --target=es2020 --outfile=static/uim/dist/index.js",
     "deploy": "npm run build:uim && forge deploy",
     "tunnel": "forge tunnel",
-    "test": "node --no-warnings --test \"test/**/*.test.mjs\""
+    "test": "node --no-warnings --test \"test/**/*.test.mjs\"",
+    "eval": "node --no-warnings eval/run.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",

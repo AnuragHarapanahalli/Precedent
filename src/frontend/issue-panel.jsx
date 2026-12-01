@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Text, Textfield,
+  Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, Textfield,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -44,9 +44,11 @@ function Item({ item, onChange }) {
         </Inline>
         <Text weight="medium">{item.title}</Text>
         {item.occurrences > 1 && <Text>Rejected {item.occurrences} times</Text>}
-        {item.rationale ? <Text>Why: {item.rationale}</Text> : <Text>No reason recorded — ask the owner before redoing this.</Text>}
+        {item.rationale
+          ? <Text><Strong>Why:</Strong> {item.rationale}</Text>
+          : <Text>No reason recorded — ask the owner before redoing this.</Text>}
         {(item.owner || item.team) && (
-          <Text>Owner: {[item.owner, item.team && `team ${item.team}`].filter(Boolean).join(' · ')}</Text>
+          <Text><Strong>Owner:</Strong> {[item.owner, item.team && `team ${item.team}`].filter(Boolean).join(' · ')}</Text>
         )}
         {item.kind === 'needs_review' && item.assumption && (
           <SectionMessage appearance="warning">
