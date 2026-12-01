@@ -7,6 +7,7 @@ import { getCurrentUserName } from '../services/atlassian';
 
 export async function actionGetPrecedent(payload) {
   const matches = await precedentForText(payload.query ?? '');
+  console.log(`get-precedent: ${matches.length} match(es) for "${String(payload.query ?? '').slice(0, 80)}"`);
   if (!matches.length) return { found: 0, message: 'No relevant past decisions or rejected ideas found.' };
   return {
     found: matches.length,
@@ -37,9 +38,12 @@ export async function actionRecordDecision(payload) {
     sourceType: 'rovo',
     sourceId: `rovo-${Date.now()}`,
   });
+  console.log(`record-decision: recorded ${dkey}`);
   return { recorded: dkey };
 }
 
 export async function actionCheckStaleness(payload) {
-  return checkAllAssumptions({ decisionKey: payload.decisionKey || undefined });
+  const result = await checkAllAssumptions({ decisionKey: payload.decisionKey || undefined });
+  console.log(`check-staleness: checked ${result.checked}, flagged ${result.flagged.length}`);
+  return result;
 }

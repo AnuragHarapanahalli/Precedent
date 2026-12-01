@@ -15,7 +15,7 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 | Decision list, impact counter, Scan site, Load sample data, Simulate 6 months, Enable create-time hints, Check decisions now | `jira:globalPage` | working |
 | Highlight text in Confluence → **Record as decision** (owner auto-filled, owning team from Teamwork Graph) | `confluence:contextMenu` | working |
 | Rovo agent "Precedent" + actions `get-precedent`, `record-decision`, `check-staleness` | `rovo:agent`, `action` | working (tested in Rovo chat) |
-| Same actions as MCP tools (Rovo Studio + external MCP clients) | `rovo:mcp` | deployed; external client not yet tested |
+| Same actions as MCP tools (Rovo Studio + external MCP clients) | `rovo:mcp` | working (tested from Claude Code: get-precedent returned DEC-26 / DEC-34) |
 | Assumption checks: JQL threshold (hourly + on demand) and "decision maker still in owning team" (Teamwork Graph, on demand) | `scheduledTrigger`, Teamwork Graph API | working |
 | Storage, shared by Jira + Confluence | Forge SQL (`decision`, `assumption`, `match_event`) | working |
 | Date/milestone check, Jira comment capture | — | todo |
