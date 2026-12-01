@@ -55,6 +55,17 @@ modules:
         - record-decision
         - check-staleness
 
+  # Same actions exposed as MCP tools: usable by custom agents in Rovo Studio and,
+  # once a site admin enables external exposure, by MCP clients (Claude Code, Cursor…)
+  # at https://mcp.atlassian.com/forge/c9588fd5-6269-45df-96d4-7c8fda3e5a8f
+  rovo:mcp:
+    - key: precedent-mcp
+      name: Precedent
+      tools:
+        - get-precedent
+        - record-decision
+        - check-staleness
+
   action:
     - key: get-precedent
       name: Get precedent
@@ -165,5 +176,9 @@ permissions:
     # and registering where the hint runs).
     - manage:jira-configuration
     - manage:jira-project
+    # Teamwork Graph (read-only): decision makers' teams and Confluence page owners.
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:page:confluence
     - read:confluence-content.summary
     - search:confluence

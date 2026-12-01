@@ -12,13 +12,14 @@ const shape = ({ candidate: c, confidence, why }) => ({
   noReason: !c.rationale,
   occurrences: Number(c.occurrences ?? 1),
   owner: c.owner_name,
+  team: c.team_name ?? null,
   decidedAt: c.decided_at,
   sourceUrl: c.source_url,
   sourceId: c.source_id,
   assumption: c.assumption,
-  evidence: c.status === 'needs_review' && c.observed_value != null
-    ? `${c.observed_value} vs threshold ${c.threshold}`
-    : null,
+  evidence: c.status !== 'needs_review'
+    ? null
+    : c.evidence ?? (c.observed_value != null ? `${c.observed_value} vs threshold ${c.threshold}` : null),
   confidence,
   why: `Shared terms: ${why.slice(0, 5).join(', ')}`,
 });

@@ -51,43 +51,58 @@ export async function upsertDecision(d) {
   await q(
     `INSERT INTO decision
       (id, dkey, title, statement, rationale, type, kind, status, owner_name, decided_at,
-       source_type, source_id, source_url, scope_project, keywords, occurrences, related_keys)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       source_type, source_id, source_url, scope_project, keywords, occurrences, related_keys,
+       owner_account_id, team_ari, team_name)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, dkey, d.title, d.statement ?? null, d.rationale ?? null, d.type ?? 'product',
       d.kind ?? 'decision', d.ownerName ?? null, toDate(d.decidedAt),
       d.sourceType, d.sourceId ?? null, d.sourceUrl ?? null, d.scopeProject ?? null, keywords,
       d.occurrences ?? 1, d.relatedKeys ?? null,
+      d.ownerAccountId ?? null, d.teamAri ?? null, d.teamName ?? null,
     ],
   );
+  // A decision owned by a team gets a people check: "the decision maker is still in that team".
+  if (d.teamAri && d.ownerAccountId) {
+    await addAssumption(id, {
+      kind: 'owner_in_team',
+      description: `${d.ownerName ?? 'The decision maker'} is still in ${d.teamName ?? 'the owning team'}`,
+    });
+  }
   return { id, dkey, created: true };
 }
 
 export const listDecisions = () =>
-  q(`SELECT d.*, a.description AS assumption, a.observed_value, a.threshold, a.broken
+  q(`SELECT d.*, a.description AS assumption, a.kind AS assumption_kind, a.observed_value, a.threshold,
+            a.broken, a.evidence
      FROM decision d LEFT JOIN assumption a ON a.decision_id = d.id
      ORDER BY d.decided_at DESC`);
 
 export const activeCandidates = () =>
-  q(`SELECT d.*, a.description AS assumption, a.observed_value, a.threshold
+  q(`SELECT d.*, a.description AS assumption, a.kind AS assumption_kind, a.observed_value, a.threshold,
+            a.evidence
      FROM decision d LEFT JOIN assumption a ON a.decision_id = d.id
      WHERE d.status IN ('active', 'needs_review')`);
 
 export const getByKey = async (dkey) => (await q('SELECT * FROM decision WHERE dkey = ?', [dkey]))[0];
 
-export async function addAssumption(decisionId, { description, jql, threshold }) {
+export async function addAssumption(decisionId, { kind = 'jql_threshold', description, jql = null, threshold = null }) {
   await q(
     'INSERT INTO assumption (id, decision_id, kind, description, jql, threshold) VALUES (?, ?, ?, ?, ?, ?)',
-    [randomUUID(), decisionId, 'jql_threshold', description, jql, threshold],
+    [randomUUID(), decisionId, kind, description, jql, threshold],
   );
 }
 
 export const listAssumptions = () =>
-  q(`SELECT a.*, d.dkey, d.title FROM assumption a JOIN decision d ON d.id = a.decision_id
+  q(`SELECT a.*, d.dkey, d.title, d.owner_name, d.owner_account_id, d.team_ari, d.team_name
+     FROM assumption a JOIN decision d ON d.id = a.decision_id
      WHERE d.status IN ('active', 'needs_review')`);
 
-export async function updateAssumption(id, value, broken) {
-  await q('UPDATE assumption SET observed_value = ?, broken = ?, last_checked = NOW() WHERE id = ?', [value, broken, id]);
+export async function updateAssumption(id, value, broken, evidence = null) {
+  await q(
+    'UPDATE assumption SET observed_value = ?, broken = ?, evidence = ?, last_checked = NOW() WHERE id = ?',
+    [value, broken, evidence, id],
+  );
 }
 
 export const setStatus = (decisionId, status) =>

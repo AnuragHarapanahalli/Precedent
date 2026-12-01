@@ -10,16 +10,34 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 
 | Surface | Module | Status |
 |---|---|---|
-| Context card on Jira issues (rejected before / decision in place / may be outdated, confidence + why, supersede, not relevant) | `jira:issuePanel` | scaffolded |
-| Decision list, impact counter, **Scan site**, **Load sample data**, **Simulate 6 months** | `jira:globalPage` | scaffolded |
-| Highlight text in Confluence → **Record as decision** | `confluence:contextMenu` | scaffolded |
-| Rovo agent "Precedent" + actions `get-precedent`, `record-decision`, `check-staleness` | `rovo:agent`, `action` | scaffolded |
-| Hourly assumption check (JQL threshold → needs review) | `scheduledTrigger` | scaffolded |
-| Storage | Forge SQL (`decision`, `assumption`, `match_event`) | scaffolded |
-| Create-time card, date/milestone + people checks, Jira comment capture | — | todo (days 6–9) |
-| MCP server exposing the same actions | — | todo (day 10, after module check) |
-| Teamwork Graph linking | — | todo (day 10, after access check) |
-| Rovo/LLM re-ranking + "why" text (matching is keyword-only today) | — | todo (days 4–5) |
+| Context card on Jira issues (rejected before / decision in place / may be outdated, confidence + why, owner + team, supersede, not relevant) | `jira:issuePanel` | working |
+| Create-time hint: "Summary — ⚠ N precedents found (see ⓘ)" while filling in the Create dialog | `jira:uiModifications` | working |
+| Decision list, impact counter, Scan site, Load sample data, Simulate 6 months, Enable create-time hints, Check decisions now | `jira:globalPage` | working |
+| Highlight text in Confluence → **Record as decision** (owner auto-filled, owning team from Teamwork Graph) | `confluence:contextMenu` | working |
+| Rovo agent "Precedent" + actions `get-precedent`, `record-decision`, `check-staleness` | `rovo:agent`, `action` | working (tested in Rovo chat) |
+| Same actions as MCP tools (Rovo Studio + external MCP clients) | `rovo:mcp` | deployed; external client not yet tested |
+| Assumption checks: JQL threshold (hourly + on demand) and "decision maker still in owning team" (Teamwork Graph, on demand) | `scheduledTrigger`, Teamwork Graph API | working |
+| Storage, shared by Jira + Confluence | Forge SQL (`decision`, `assumption`, `match_event`) | working |
+| Date/milestone check, Jira comment capture | — | todo |
+
+## MCP (bonus)
+
+Endpoint: `https://mcp.atlassian.com/forge/c9588fd5-6269-45df-96d4-7c8fda3e5a8f`
+
+1. A site/org admin enables external exposure: admin.atlassian.com → Apps → Sites → your site →
+   Connected apps → Precedent → Tools → turn on the tools.
+2. Add it to a client, e.g. Claude Code:
+   `claude mcp add --transport http precedent https://mcp.atlassian.com/forge/c9588fd5-6269-45df-96d4-7c8fda3e5a8f`
+   then `/mcp` to sign in (OAuth) and pick the site.
+3. Ask: "Has anyone proposed moving sessions to MongoDB before?"
+
+## Teamwork Graph (bonus)
+
+Reads (curated queries, as the user): `atlassianUserInTeams` (owning-team picker) and
+`atlassianTeamMembers` (people check: flags a decision when its maker is no longer in the owning team).
+Scopes: `read:graph:user:atlassian`, `read:graph:team:atlassian`, `read:graph:page:confluence`.
+Queries must be named `company_operation` (we use `precedent_*`). "Check Teamwork Graph" on the
+Precedent page is a connectivity diagnostic.
 
 ## Layout
 

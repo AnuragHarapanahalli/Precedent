@@ -1,30 +1,55 @@
 import { listAssumptions, setStatus, updateAssumption } from '../db/repo';
 import { countIssues } from '../services/atlassian';
+import { teamMemberAccountIds } from '../services/twg';
 
-/** Re-check every assumption; flag decisions whose assumption no longer holds. */
-export async function checkAllAssumptions({ decisionKey } = {}) {
-  const assumptions = (await listAssumptions()).filter((a) => !decisionKey || a.dkey === decisionKey);
+/** jql_threshold: "fewer than N matching issues in the last 30 days". */
+async function checkThreshold(a) {
+  const value = await countIssues(a.jql);
+  const broken = value >= a.threshold;
+  return { value, broken, evidence: broken ? `${value} in the last 30 days (threshold ${a.threshold})` : null };
+}
+
+/** owner_in_team: the decision maker still belongs to the owning team (Teamwork Graph). */
+async function checkOwnerInTeam(a) {
+  const members = await teamMemberAccountIds(a.team_ari);
+  const broken = !members.includes(a.owner_account_id);
+  const who = a.owner_name ?? 'The decision maker';
+  return {
+    value: null,
+    broken,
+    evidence: broken ? `${who} is no longer in ${a.team_name ?? 'the owning team'} (Teamwork Graph)` : null,
+  };
+}
+
+/**
+ * Re-check assumptions; flag decisions whose assumption no longer holds.
+ * Teamwork Graph queries run as the user, so people checks only run when
+ * includePeople is set (user-triggered), not from the scheduled job.
+ */
+export async function checkAllAssumptions({ decisionKey, includePeople = false } = {}) {
+  const assumptions = (await listAssumptions())
+    .filter((a) => !decisionKey || a.dkey === decisionKey)
+    .filter((a) => a.kind !== 'owner_in_team' || (includePeople && a.team_ari && a.owner_account_id));
   const flagged = [];
 
   for (const a of assumptions) {
-    const value = await countIssues(a.jql).catch(() => null);
-    if (value == null) continue;
-    const broken = value >= a.threshold;
-    await updateAssumption(a.id, value, broken);
-    if (broken) {
+    let result;
+    try {
+      result = a.kind === 'owner_in_team' ? await checkOwnerInTeam(a) : await checkThreshold(a);
+    } catch (err) {
+      console.error(`Assumption check failed for ${a.dkey}`, err.message);
+      continue;
+    }
+    await updateAssumption(a.id, result.value, result.broken, result.evidence);
+    if (result.broken) {
       await setStatus(a.decision_id, 'needs_review');
-      flagged.push({
-        key: a.dkey,
-        title: a.title,
-        assumption: a.description,
-        evidence: `${value} in the last 30 days (threshold ${a.threshold})`,
-      });
+      flagged.push({ key: a.dkey, title: a.title, assumption: a.description, evidence: result.evidence });
     }
   }
   return { checked: assumptions.length, flagged };
 }
 
-// scheduledTrigger handler
+// scheduledTrigger handler (no user context → threshold checks only)
 export async function stalenessJob() {
   await checkAllAssumptions();
   return { statusCode: 200 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Inline, Label, Select, SectionMessage, Stack, Text, TextArea, Textfield, useProductContext,
 } from '@forge/react';
@@ -16,7 +16,15 @@ function DecisionForm({ selected }) {
   const [statement, setStatement] = useState(selected);
   const [rationale, setRationale] = useState('');
   const [type, setType] = useState('product');
+  const [teams, setTeams] = useState([]);
+  const [team, setTeam] = useState(null);
   const [saving, setSaving] = useState(false);
+
+  // The user's teams from Teamwork Graph — the owning team enables the
+  // "decision maker left the team" check later.
+  useEffect(() => {
+    invoke('myTeams').then((list) => setTeams((list ?? []).map((t) => ({ label: t.name, value: t.ari })))).catch(() => {});
+  }, []);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState(null);
 
@@ -40,15 +48,28 @@ function DecisionForm({ selected }) {
       <Label labelFor="rationale">Why</Label>
       <TextArea id="rationale" isCompact minimumRows={2} resize="none" placeholder="Reason behind the decision" onChange={(e) => setRationale(e.target.value)} />
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
-      <Inline space="space.100" alignBlock="center" spread="space-between">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
         <Select inputId="type" aria-label="Type" spacing="compact" options={TYPES} defaultValue={TYPES[0]} onChange={(o) => setType(o.value)} />
+        <Select
+          inputId="team"
+          aria-label="Owning team"
+          placeholder="Owning team (optional)"
+          spacing="compact"
+          isClearable
+          options={teams}
+          onChange={(o) => setTeam(o ?? null)}
+        />
+      </Inline>
+      <Inline alignInline="end">
       <Button
         appearance="primary"
         isDisabled={!title || !statement || saving}
         onClick={async () => {
           setSaving(true);
           try {
-            const res = await invoke('recordFromConfluence', { title, statement, rationale, type });
+            const res = await invoke('recordFromConfluence', {
+              title, statement, rationale, type, teamAri: team?.value ?? null, teamName: team?.label ?? null,
+            });
             setSaved(res.dkey);
           } catch (e) {
             setError(e.message);

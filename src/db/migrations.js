@@ -54,6 +54,12 @@ const MIGRATIONS = [
   // Repeated rejections are grouped into one row ("rejected 99 times").
   ['v004_decision_occurrences', 'ALTER TABLE decision ADD COLUMN occurrences INT NOT NULL DEFAULT 1'],
   ['v005_decision_related_keys', 'ALTER TABLE decision ADD COLUMN related_keys TEXT'],
+  // Owning team (Teamwork Graph) and the decision maker's account, for the people check.
+  ['v006_decision_owner_account', 'ALTER TABLE decision ADD COLUMN owner_account_id VARCHAR(128)'],
+  ['v007_decision_team_ari', 'ALTER TABLE decision ADD COLUMN team_ari VARCHAR(255)'],
+  ['v008_decision_team_name', 'ALTER TABLE decision ADD COLUMN team_name VARCHAR(255)'],
+  // Free-text evidence for non-numeric assumptions (e.g. "X is no longer in Legal").
+  ['v009_assumption_evidence', 'ALTER TABLE assumption ADD COLUMN evidence TEXT'],
 ];
 
 let ready = null;

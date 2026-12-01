@@ -81,6 +81,12 @@ const App = () => {
         <Button isDisabled={!projectKey || !!busy} onClick={run('hints', () => invoke('enableCreateHints', { projectKey }))}>
           {busy === 'hints' ? 'Enabling…' : 'Enable create-time hints'}
         </Button>
+        <Button isDisabled={!!busy} onClick={run('check', () => invoke('checkStaleness'))}>
+          {busy === 'check' ? 'Checking…' : 'Check decisions now'}
+        </Button>
+        <Button appearance="subtle" isDisabled={!!busy} onClick={run('twg', () => invoke('twgProbe'))}>
+          {busy === 'twg' ? 'Checking…' : 'Check Teamwork Graph'}
+        </Button>
       </Inline>
 
       {msg && (
@@ -99,8 +105,13 @@ const App = () => {
             { key: 'why', content: r.rationale ? r.rationale.slice(0, 120) : 'No reason recorded' },
             { key: 'kind', content: r.kind === 'rejected' ? 'Rejected idea' : 'Decision' },
             { key: 's', content: <Lozenge appearance={STATUS[r.status] ?? 'default'}>{r.status.replace('_', ' ')}</Lozenge> },
-            { key: 'o', content: r.owner_name ?? '' },
-            { key: 'a', content: r.assumption ? `${r.assumption}${r.observed_value != null ? ` (now ${r.observed_value})` : ''}` : '' },
+            { key: 'o', content: [r.owner_name, r.team_name && `team ${r.team_name}`].filter(Boolean).join(' · ') },
+            {
+              key: 'a',
+              content: r.assumption
+                ? `${r.assumption}${r.evidence ? ` — ${r.evidence}` : r.observed_value != null ? ` (now ${r.observed_value})` : ''}`
+                : '',
+            },
             { key: 'src', content: r.source_url ? <Link href={r.source_url} openNewTab>Open</Link> : r.source_type },
           ],
         }))}

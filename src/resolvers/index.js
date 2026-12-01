@@ -8,6 +8,7 @@ import { getCurrentUserName } from '../services/atlassian';
 import { precedentForText } from '../services/precedent';
 import { formatCreateHint } from '../matching/hint';
 import { enableCreateHints } from '../services/uim';
+import { probe as twgProbe, userTeams } from '../services/twg';
 
 const resolver = new Resolver();
 const siteUrl = (context) => context?.siteUrl;
@@ -33,6 +34,10 @@ resolver.define('supersede', async ({ payload, context }) => {
     statement: payload.statement,
     rationale: payload.rationale,
     ownerName: payload.ownerName ?? (await getCurrentUserName()),
+    ownerAccountId: context.accountId,
+    // The new decision stays with the same owning team.
+    teamAri: old.team_ari,
+    teamName: old.team_name,
     decidedAt: new Date().toISOString(),
     sourceType: 'manual',
     sourceId: `supersedes-${old.dkey}-${Date.now()}`,
@@ -56,6 +61,7 @@ resolver.define('precedentHintForText', async ({ payload }) => {
 
 // ── Decisions page ───────────────────────────────────────────────────
 resolver.define('enableCreateHints', ({ payload }) => enableCreateHints(payload.projectKey));
+resolver.define('twgProbe', ({ context }) => twgProbe(context.accountId));
 resolver.define('listDecisions', () => listDecisions());
 resolver.define('stats', () => stats());
 resolver.define('runScan', ({ context }) => runScan(siteUrl(context)));
@@ -67,10 +73,17 @@ resolver.define('seedSampleData', async ({ payload, context }) => {
 });
 resolver.define('simulateSixMonths', async ({ payload }) => {
   const sim = await simulateSixMonths(payload.projectKey);
-  const check = await checkAllAssumptions();
+  const check = await checkAllAssumptions({ includePeople: true });
   return { ...sim, ...check };
 });
-resolver.define('checkStaleness', () => checkAllAssumptions());
+// User-triggered, so Teamwork Graph people checks can run as this user.
+resolver.define('checkStaleness', () => checkAllAssumptions({ includePeople: true }));
+// Teams the current user belongs to (Teamwork Graph), for choosing a decision's owning team.
+resolver.define('myTeams', ({ context }) =>
+  userTeams(context.accountId).catch((e) => {
+    console.error('myTeams failed', e.message);
+    return [];
+  }));
 
 // ── Confluence capture ───────────────────────────────────────────────
 resolver.define('recordFromConfluence', async ({ payload, context }) => {
@@ -82,6 +95,9 @@ resolver.define('recordFromConfluence', async ({ payload, context }) => {
     statement: payload.statement,
     rationale: payload.rationale,
     ownerName: payload.ownerName ?? (await getCurrentUserName()),
+    ownerAccountId: context.accountId,
+    teamAri: payload.teamAri ?? null,
+    teamName: payload.teamName ?? null,
     decidedAt: new Date().toISOString(),
     sourceType: 'confluence-highlight',
     sourceId: `${content?.id ?? 'page'}-${Date.now()}`,
