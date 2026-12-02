@@ -52,28 +52,48 @@ const MIGRATIONS = [
     )`,
   ],
   // Repeated rejections are grouped into one row ("rejected 99 times").
-  ['v004_decision_occurrences', 'ALTER TABLE decision ADD COLUMN occurrences INT NOT NULL DEFAULT 1'],
-  ['v005_decision_related_keys', 'ALTER TABLE decision ADD COLUMN related_keys TEXT'],
+  ['v004_decision_occurrences', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS occurrences INT NOT NULL DEFAULT 1'],
+  ['v005_decision_related_keys', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS related_keys TEXT'],
   // Owning team (Teamwork Graph) and the decision maker's account, for the people check.
-  ['v006_decision_owner_account', 'ALTER TABLE decision ADD COLUMN owner_account_id VARCHAR(128)'],
-  ['v007_decision_team_ari', 'ALTER TABLE decision ADD COLUMN team_ari VARCHAR(255)'],
-  ['v008_decision_team_name', 'ALTER TABLE decision ADD COLUMN team_name VARCHAR(255)'],
+  ['v006_decision_owner_account', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS owner_account_id VARCHAR(128)'],
+  ['v007_decision_team_ari', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS team_ari VARCHAR(255)'],
+  ['v008_decision_team_name', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS team_name VARCHAR(255)'],
   // Free-text evidence for non-numeric assumptions (e.g. "X is no longer in Legal").
-  ['v009_assumption_evidence', 'ALTER TABLE assumption ADD COLUMN evidence TEXT'],
+  ['v009_assumption_evidence', 'ALTER TABLE assumption ADD COLUMN IF NOT EXISTS evidence TEXT'],
+  // No-op on every existing install: proves the IF NOT EXISTS form is accepted
+  // (on sites where v001–v009 already ran, those statements are never re-executed).
+  ['v010_verify_idempotent_ddl', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS team_name VARCHAR(255)'],
 ];
 
 let ready = null;
+const RETRY_DELAY_MS = 1500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Idempotent: call at the start of every function that touches SQL. */
+function runMigrations() {
+  let runner = migrationRunner;
+  for (const [name, ddl] of MIGRATIONS) runner = runner.enqueue(name, ddl);
+  return runner.run();
+}
+
+/**
+ * Idempotent: call at the start of every function that touches SQL.
+ * On a brand-new install several functions start at once and race to apply the
+ * same migrations. Every statement is safe to repeat (IF NOT EXISTS), and a
+ * failed run is retried once after the other invocation has finished.
+ */
 export function ensureSchema() {
   if (!ready) {
-    let runner = migrationRunner;
-    for (const [name, ddl] of MIGRATIONS) runner = runner.enqueue(name, ddl);
-    ready = runner.run().catch((err) => {
-      ready = null; // retry on next call
-      console.error('Migration failed', err.migrationName, JSON.stringify(err.cause?.context?.debug ?? err.cause?.message));
-      throw err;
-    });
+    ready = runMigrations()
+      .catch(async (err) => {
+        console.warn('Migration attempt failed, retrying', err.migrationName, err.cause?.context?.debug?.sqlMessage ?? err.message);
+        await sleep(RETRY_DELAY_MS);
+        return runMigrations();
+      })
+      .catch((err) => {
+        ready = null; // let the next call try again
+        console.error('Migration failed', err.migrationName, JSON.stringify(err.cause?.context?.debug ?? err.cause?.message));
+        throw err;
+      });
   }
   return ready;
 }

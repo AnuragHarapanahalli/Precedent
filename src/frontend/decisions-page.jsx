@@ -72,10 +72,20 @@ const App = () => {
   const [msg, setMsg] = useState(null);
   const [filter, setFilter] = useState('all');
 
+  const [loadError, setLoadError] = useState(null);
+
   const load = async () => {
-    const [list, st] = await Promise.all([invoke('listDecisions'), invoke('stats')]);
-    setRows(list);
-    setS(st);
+    setLoadError(null);
+    try {
+      // Sequential on purpose: on a brand-new install the first call also sets up storage.
+      const list = await invoke('listDecisions');
+      const st = await invoke('stats');
+      setRows(list);
+      setS(st);
+    } catch (e) {
+      setRows([]);
+      setLoadError(e.message);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -114,6 +124,15 @@ const App = () => {
           <Stat label="Need review" value={s.needsReview} />
           <Stat label={`Hours saved (est. ${HOURS_PER_CATCH}h per catch)`} value={s.caught * HOURS_PER_CATCH} />
         </Inline>
+      )}
+
+      {loadError && (
+        <SectionMessage appearance="error" title="Precedent couldn't load its data">
+          <Stack space="space.100">
+            <Text>{loadError}</Text>
+            <Button onClick={() => load()}>Retry</Button>
+          </Stack>
+        </SectionMessage>
       )}
 
       {empty && (
