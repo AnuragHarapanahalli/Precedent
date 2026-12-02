@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractKeywords, scoreCandidates, stem, NO_REASON_PENALTY } from '../src/matching/match.js';
 import { groupRejections, isUsefulReason, normalizeSummary, parseDaciExcerpt } from '../src/services/scan-grouping.js';
-import { formatCreateHint } from '../src/matching/hint.js';
+import { createLabel, formatCreateHint, verdictFor } from '../src/matching/hint.js';
 
 test('DACI excerpt fields are parsed', () => {
   const f = parseDaciExcerpt(
@@ -73,18 +73,34 @@ test('notification-style comments are not reasons', () => {
   assert.equal(isUsefulReason('Budget freeze until Q3; reuse existing devices instead.'), true);
 });
 
-test('create-dialog hint text', () => {
+const CSV = { kind: 'rejected', key: 'DEC-26', confidence: 99, decidedAt: '2026-03-06T00:00:00Z', title: 'Add CSV export for customer reports',
+  rationale: 'Raw customer data leaving the platform breaks our EU data-residency commitments. Offer the PDF instead.', owner: 'Legal (Priya Nair)', occurrences: 1 };
+const PDF = { kind: 'decision', key: 'DEC-34', confidence: 84, decidedAt: null, title: 'Customer report exports are PDF only', rationale: null, owner: null };
+const WEAK = { kind: 'rejected', key: 'DEC-7', confidence: 38, title: 'Build a native mobile app for dashboards', rationale: 'x' };
+
+test('create-dialog ⓘ text: strong precedents in full, weak ones as possibly related', () => {
   assert.equal(formatCreateHint([]), null);
-  const hint = formatCreateHint([
-    { kind: 'rejected', key: 'DEC-26', decidedAt: '2026-03-06T00:00:00Z', title: 'Add CSV export for customer reports',
-      rationale: 'Raw customer data leaving the platform breaks our EU data-residency commitments.', owner: 'Legal (Priya Nair)', occurrences: 1 },
-    { kind: 'decision', key: 'DEC-34', decidedAt: null, title: 'Customer report exports are PDF only', rationale: null, owner: null },
-    { kind: 'decision', key: 'DEC-99', title: 'x' },
-  ]);
-  assert.match(hint, /^⚠ Rejected before · DEC-26 · Mar 2026: Add CSV export/);
+  const hint = formatCreateHint([CSV, PDF, WEAK]);
+  assert.match(hint, /^⛔ DEC-26 · Mar 2026: Add CSV export/);
   assert.match(hint, /Owner: Legal \(Priya Nair\)/);
-  assert.match(hint, /Decision in place · DEC-34: Customer report exports are PDF only — No reason recorded/);
-  assert.match(hint, /\+1 more/);
+  assert.match(hint, /📌 DEC-34: Customer report exports are PDF only — No reason recorded/);
+  assert.match(hint, /Possibly related: DEC-7$/);
+});
+
+test('create-dialog label carries the verdict on its own', () => {
+  assert.equal(
+    createLabel([CSV, PDF]),
+    'Summary — ⛔ Rejected Mar 2026: “Add CSV export for customer reports” (raw customer data leaving the platform…) +1 · see ⓘ',
+  );
+  assert.equal(createLabel([WEAK]), null); // weak matches never raise the alarm
+});
+
+test('verdicts per kind', () => {
+  assert.equal(verdictFor(CSV).headline, "Don't redo this — rejected: Raw customer data leaving the platform breaks our EU data-residency…");
+  assert.equal(verdictFor({ ...CSV, rationale: null }).headline, 'Rejected before — reason unknown');
+  assert.equal(verdictFor({ kind: 'needs_review', evidence: '7 in the last 30 days (threshold 5)' }).headline,
+    'Decision may be outdated — 7 in the last 30 days (threshold 5)');
+  assert.equal(verdictFor(PDF).headline, 'Decision in place — Customer report exports are PDF only');
 });
 
 test('stopwords are ignored', () => {

@@ -6,10 +6,14 @@ const STOPWORDS = new Set(
   `a an the and or but if then else for to of in on at by with from as is are was were be been being
    this that these those it its we our you your they their i me my not no do does did can could should
    would will shall may might must have has had add new support allow make use using via into out up
-   please need needs want wants feature request issue task story bug fix update`.split(/\s+/),
+   please need needs want wants feature request issue task story bug fix update
+   let lets get gets see also like would able so just some any more most other via`.split(/\s+/),
 );
 
 export const NO_REASON_PENALTY = 15;
+// Matches at or above this get a verdict ("Rejected before…"); weaker ones are
+// shown quietly as "possibly related" so near-topic proposals don't raise alarms.
+export const STRONG_MATCH = 50;
 export const MIN_SHARED_TERMS = 2;
 export const PROPOSAL_WEIGHT = 0.6; // vs 0.4 for title coverage
 
@@ -28,6 +32,43 @@ export function stem(w) {
   return w;
 }
 
+// Words that mean the same thing in feature requests. Each group maps to one
+// canonical term, applied after stemming to both the proposal and the precedent.
+const SYNONYM_GROUPS = [
+  ['csv', 'spreadsheet', 'excel', 'xlsx', 'xls'],
+  ['export', 'download', 'extract'],
+  ['self-host', 'self-hosted', 'selfhost', 'on-prem', 'on-premise', 'on-premises', 'onprem'],
+  ['mobile', 'phone', 'smartphone', 'ios', 'android', 'iphone'],
+  ['laptop', 'notebook', 'macbook'],
+  ['mongodb', 'mongo', 'nosql'],
+  ['postgres', 'postgresql', 'sql'],
+  ['session', 'sessions'],
+  ['slack', 'chat'],
+  ['team', 'msteam'],
+  ['free', 'freemium'],
+  ['tier', 'plan'],
+  ['vendor', 'provider', 'supplier'],
+  ['email', 'newsletter', 'e-mail'],
+  ['analytic', 'analytics', 'insight'],
+  ['approve', 'approval', 'sign-off', 'signoff'],
+  ['expense', 'reimbursement', 'spend'],
+  ['intern', 'internship', 'trainee'],
+  ['sso', 'saml', 'okta', 'single-sign-on'],
+  ['migrate', 'migration', 'move', 'switch', 'replace'],
+  ['customer', 'client'],
+  ['price', 'pricing', 'cost'],
+  ['onboard', 'onboarding'],
+  ['hardware', 'device', 'equipment'],
+];
+const CANONICAL = new Map();
+for (const group of SYNONYM_GROUPS) for (const w of group) CANONICAL.set(w, group[0]);
+
+/** Stem, then fold synonyms onto one canonical term. */
+export const normalizeTerm = (w) => {
+  const s = stem(w);
+  return CANONICAL.get(s) ?? CANONICAL.get(w) ?? s;
+};
+
 export function extractKeywords(text = '') {
   const words = String(text)
     .toLowerCase()
@@ -45,12 +86,12 @@ export function extractKeywords(text = '') {
  * @returns sorted [{candidate, confidence (0–100), why: string[]}]
  */
 export function scoreCandidates(proposal, candidates, { minConfidence = 35, limit = 5 } = {}) {
-  const terms = new Set(extractKeywords(proposal.text).map(stem));
+  const terms = new Set(extractKeywords(proposal.text).map(normalizeTerm));
   if (!terms.size) return [];
 
   return candidates
     .map((c) => {
-      const ck = new Set(String(c.keywords ?? '').split(/\s+/).filter(Boolean).map(stem));
+      const ck = new Set(String(c.keywords ?? '').split(/\s+/).filter(Boolean).map(normalizeTerm));
       const shared = [...terms].filter((t) => ck.has(t));
       // One shared word ("customer", "reports") is too weak a signal on its own.
       if (shared.length < Math.min(MIN_SHARED_TERMS, terms.size)) return null;
@@ -62,7 +103,7 @@ export function scoreCandidates(proposal, candidates, { minConfidence = 35, limi
       // How much of the precedent's *title* the proposal covers. A real repeat matches
       // the title; sharing generic words buried in the rationale ("customer", "report")
       // does not. Without a title, fall back to proposal coverage alone.
-      const titleTerms = [...new Set(extractKeywords(c.title ?? '').map(stem))];
+      const titleTerms = [...new Set(extractKeywords(c.title ?? '').map(normalizeTerm))];
       const titleCoverage = titleTerms.length
         ? titleTerms.filter((t) => terms.has(t)).length / titleTerms.length
         : proposalCoverage;

@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, Em, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, Textfield,
+  Box, Button, Em, Heading, Inline, Link, Spinner, Stack, Strong, Text, Textfield, SectionMessage,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-const KIND = {
-  rejected: { label: 'Rejected before', appearance: 'removed' },
-  decision: { label: 'Decision in place', appearance: 'inprogress' },
-  needs_review: { label: 'May be outdated', appearance: 'moved' },
+// The card leads with a plain-language verdict ("Don't redo this — rejected: …"),
+// then the reason, then quiet metadata, then one main action for the state.
+const TONE = {
+  danger: 'color.background.danger',
+  warning: 'color.background.warning',
+  info: 'color.background.information',
 };
 
 // How a reason was obtained — shown so people know how much to trust it.
@@ -17,6 +19,9 @@ const SOURCE = {
   asked: 'answered when asked',
   'meeting-notes': 'from meeting notes',
 };
+
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : null);
+const firstSentence = (s) => (s.split(/(?<=\p{L}{3}[.!?])\s/u)[0] ?? s).slice(0, 80);
 
 /** No reason on record: ask the person who declined it, right on the original issue. */
 function AskWhy({ item, onChange }) {
@@ -29,8 +34,9 @@ function AskWhy({ item, onChange }) {
     <Stack space="space.050">
       <Text>No reason recorded.</Text>
       {item.canAsk && (
-        <Inline space="space.100" alignBlock="center">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
           <Button
+            appearance="primary"
             spacing="compact"
             isDisabled={state === 'asking'}
             onClick={async () => {
@@ -48,15 +54,13 @@ function AskWhy({ item, onChange }) {
           >
             {state === 'asking' ? 'Asking…' : 'Ask why'}
           </Button>
-          <Text size="small">Posts a question on the original issue; the reply is remembered.</Text>
+          <Text size="small">Asks whoever declined it, on the original issue. The reply is remembered.</Text>
         </Inline>
       )}
       {error && <Text size="small">Couldn't ask: {error}</Text>}
     </Stack>
   );
 }
-
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '');
 
 function SupersedeForm({ item, onDone }) {
   const [statement, setStatement] = useState('');
@@ -65,62 +69,98 @@ function SupersedeForm({ item, onDone }) {
   const save = async () => {
     setSaving(true);
     // The new decision gets its own title from what was decided, not the old one.
-    const title = (statement.split(/(?<=\p{L}{3}[.!?])\s/u)[0] ?? statement).slice(0, 80);
-    await invoke('supersede', { decisionKey: item.key, title, statement, rationale });
+    await invoke('supersede', { decisionKey: item.key, title: firstSentence(statement), statement, rationale });
     onDone();
   };
   return (
     <Stack space="space.100">
-      <Textfield placeholder="New decision" onChange={(e) => setStatement(e.target.value)} />
-      <Textfield placeholder="Why it changed" onChange={(e) => setRationale(e.target.value)} />
-      <Button appearance="primary" isDisabled={!statement || saving} onClick={save}>Save new decision</Button>
+      <Textfield aria-label="New decision" placeholder="What is decided now" onChange={(e) => setStatement(e.target.value)} />
+      <Textfield aria-label="Why it changed" placeholder="Why it changed" onChange={(e) => setRationale(e.target.value)} />
+      <Inline space="space.100">
+        <Button appearance="primary" isDisabled={!statement || saving} onClick={save}>
+          {saving ? 'Saving…' : 'Save new decision'}
+        </Button>
+      </Inline>
     </Stack>
   );
 }
 
-function Item({ item, onChange }) {
+function Card({ item, onChange }) {
   const [superseding, setSuperseding] = useState(false);
-  const k = KIND[item.kind] ?? KIND.decision;
+  const [busy, setBusy] = useState(false);
+  const v = item.verdict;
+  const meta = [
+    item.owner && `${item.owner}${item.team ? ` · team ${item.team}` : ''}`,
+    fmtDate(item.decidedAt),
+    item.occurrences > 1 && `rejected ${item.occurrences}×`,
+    item.key,
+    `${item.confidence}% match`,
+  ].filter(Boolean).join(' · ');
+  const act = (fn) => async () => { setBusy(true); try { await fn(); onChange(); } finally { setBusy(false); } };
+
   return (
-    <Box padding="space.150" xcss={{ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius' }}>
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={k.appearance}>{k.label}</Lozenge>
-          <Text weight="bold">{item.key}</Text>
-          <Text>{fmtDate(item.decidedAt)}</Text>
-          <Lozenge>{item.confidence}% match</Lozenge>
-        </Inline>
-        <Text weight="medium">{item.title}</Text>
-        {item.occurrences > 1 && <Text>Rejected {item.occurrences} times</Text>}
-        {item.rationale ? (
-          <Text>
-            <Strong>Why:</Strong> {item.rationale}
-            {SOURCE[item.reasonSource] ? <Em> ({SOURCE[item.reasonSource]})</Em> : null}
-          </Text>
-        ) : (
-          <AskWhy item={item} onChange={onChange} />
-        )}
-        {(item.owner || item.team) && (
-          <Text><Strong>Owner:</Strong> {[item.owner, item.team && `team ${item.team}`].filter(Boolean).join(' · ')}</Text>
-        )}
-        {item.kind === 'needs_review' && item.assumption && (
-          <SectionMessage appearance="warning">
-            <Text>Assumption “{item.assumption}” no longer holds: {item.evidence}</Text>
-          </SectionMessage>
-        )}
-        <Text size="small">{item.why}</Text>
-        <Inline space="space.100">
-          {item.sourceUrl && <Link href={item.sourceUrl} openNewTab>Source</Link>}
-          {item.kind !== 'rejected' && (
-            <Button appearance="subtle" onClick={() => setSuperseding(!superseding)}>Supersede</Button>
+    <Box xcss={{ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', overflow: 'hidden' }}>
+      <Box padding="space.100" xcss={{ backgroundColor: TONE[v.tone] }}>
+        <Text weight="bold">{v.icon} {v.headline}</Text>
+      </Box>
+      <Box padding="space.150">
+        <Stack space="space.100">
+          <Text weight="medium">{item.title}</Text>
+          {item.rationale ? (
+            <Text>
+              “{item.rationale}”
+              {SOURCE[item.reasonSource] ? <Em> ({SOURCE[item.reasonSource]})</Em> : null}
+            </Text>
+          ) : (
+            <AskWhy item={item} onChange={onChange} />
           )}
-          <Button appearance="subtle" onClick={async () => { await invoke('dismiss', { decisionId: item.id }); onChange(); }}>
+          {item.kind === 'needs_review' && item.assumption && (
+            <Text size="small"><Strong>Assumption:</Strong> {item.assumption}</Text>
+          )}
+          {item.supersedes && (
+            <Text size="small">
+              ↳ Replaces {item.supersedes.key}{fmtDate(item.supersedes.decidedAt) ? ` (${fmtDate(item.supersedes.decidedAt)})` : ''}: {item.supersedes.title}
+            </Text>
+          )}
+          <Text size="small">{meta}</Text>
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            {item.kind === 'needs_review' && (
+              <>
+                <Button appearance="primary" spacing="compact" onClick={() => setSuperseding(!superseding)}>Supersede</Button>
+                <Button spacing="compact" isDisabled={busy} onClick={act(() => invoke('markReviewed', { decisionId: item.id }))}>Still valid</Button>
+              </>
+            )}
+            {item.kind === 'decision' && (
+              <Button spacing="compact" onClick={() => setSuperseding(!superseding)}>Supersede</Button>
+            )}
+            {item.sourceUrl && <Link href={item.sourceUrl} openNewTab>Open original</Link>}
+            <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={act(() => invoke('dismiss', { decisionId: item.id }))}>
+              Not relevant
+            </Button>
+          </Inline>
+          {superseding && <SupersedeForm item={item} onDone={() => { setSuperseding(false); onChange(); }} />}
+        </Stack>
+      </Box>
+    </Box>
+  );
+}
+
+/** Weak matches: one quiet line each, never an alarm. */
+function PossiblyRelated({ items, onChange }) {
+  if (!items.length) return null;
+  return (
+    <Stack space="space.050">
+      <Text size="small" weight="medium">Possibly related</Text>
+      {items.map((it) => (
+        <Inline key={it.id} space="space.100" alignBlock="center" shouldWrap>
+          <Text size="small">{it.key}: {it.title} ({it.confidence}% match)</Text>
+          {it.sourceUrl && <Link href={it.sourceUrl} openNewTab>Open</Link>}
+          <Button appearance="subtle" spacing="compact" onClick={async () => { await invoke('dismiss', { decisionId: it.id }); onChange(); }}>
             Not relevant
           </Button>
         </Inline>
-        {superseding && <SupersedeForm item={item} onDone={() => { setSuperseding(false); onChange(); }} />}
-      </Stack>
-    </Box>
+      ))}
+    </Stack>
   );
 }
 
@@ -132,15 +172,21 @@ const App = () => {
 
   if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
   if (!items) return <Spinner label="Checking precedent" />;
+
+  const strong = items.filter((i) => i.strong);
+  const weak = items.filter((i) => !i.strong);
   if (!items.length) {
-    return (
-      <Text>No past decisions or rejected ideas match this issue. New ground — go for it.</Text>
-    );
+    return <Text>✓ No past decisions or rejected ideas match this issue. New ground — go for it.</Text>;
   }
   return (
     <Stack space="space.150">
-      <Heading as="h4">Before you start: {items.length} precedent{items.length > 1 ? 's' : ''}</Heading>
-      {items.map((it) => <Item key={it.id} item={it} onChange={load} />)}
+      <Heading as="h4">
+        {strong.length
+          ? `Before you start: ${strong.length} precedent${strong.length > 1 ? 's' : ''}`
+          : 'No direct precedent — a few possibly related'}
+      </Heading>
+      {strong.map((it) => <Card key={it.id} item={it} onChange={load} />)}
+      <PossiblyRelated items={weak} onChange={load} />
     </Stack>
   );
 };

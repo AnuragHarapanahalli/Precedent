@@ -3,6 +3,8 @@ import { countIssues, getIssueBasics } from '../services/atlassian';
 import { isRevisitDue } from '../services/infer';
 import { teamMemberAccountIds } from '../services/twg';
 
+const REVIEW_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** jql_threshold: "fewer than N matching issues in the last 30 days". */
 async function checkThreshold(a) {
   const value = await countIssues(a.jql);
@@ -68,7 +70,9 @@ export async function checkAllAssumptions({ decisionKey, includePeople = false }
       continue;
     }
     await updateAssumption(a.id, result.value, result.broken, result.evidence);
-    if (result.broken) {
+    // Someone confirmed "Still valid" recently → record the evidence, don't re-flag yet.
+    const reviewedRecently = a.reviewed_at && Date.now() - new Date(a.reviewed_at).getTime() < REVIEW_GRACE_MS;
+    if (result.broken && !reviewedRecently) {
       await setStatus(a.decision_id, 'needs_review');
       flagged.push({ key: a.dkey, title: a.title, assumption: a.description, evidence: result.evidence });
     }

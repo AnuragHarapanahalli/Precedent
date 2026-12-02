@@ -3,7 +3,7 @@
 // statement + rationale) from the sample data plus a few real demo-site rows,
 // runs every labelled case through scoreCandidates, and prints the metrics.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { extractKeywords, scoreCandidates } from '../src/matching/match.js';
+import { extractKeywords, scoreCandidates, STRONG_MATCH } from '../src/matching/match.js';
 
 const root = new URL('..', import.meta.url);
 const sample = JSON.parse(readFileSync(new URL('src/seed/sample-data.json', root), 'utf8'));
@@ -21,6 +21,8 @@ const pool = [
   ...extraPool.map(row),
 ];
 
+// Held-out cases were written after the matcher was tuned; scored separately.
+const holdout = { pos: 0, hit: 0, neg: 0, fp: 0, strongHit: 0, strongFp: 0 };
 let tp1 = 0; let hit = 0; let pos = 0; let neg = 0; let fp = 0; let hardPos = 0; let hardHit = 0;
 let shownTotal = 0; let shownCorrect = 0;
 const lines = [];
@@ -28,6 +30,19 @@ for (const c of cases) {
   const results = scoreCandidates({ text: c.text }, pool);
   const ids = results.map((r) => r.candidate.id);
   const label = (r) => `${r.candidate.id.replace(/^rejected:/, '✗ ')} (${r.confidence})`;
+  if (c.holdout) {
+    const ok = c.expect.length ? ids.some((id) => c.expect.includes(id)) : ids.length === 0;
+    const strong = results.filter((r) => r.confidence >= STRONG_MATCH).map((r) => r.candidate.id);
+    if (c.expect.length) {
+      holdout.pos++; if (ok) holdout.hit++;
+      if (strong.some((id) => c.expect.includes(id))) holdout.strongHit++;
+    } else {
+      holdout.neg++; if (!ok) holdout.fp++;
+      if (strong.length) holdout.strongFp++;
+    }
+    lines.push(`${ok ? 'PASS' : c.expect.length ? 'MISS' : 'FP  '} [held-out]${c.hard ? ' (hard)' : ''}  "${c.text}" → ${results.map(label).join(', ') || 'nothing'}`);
+    continue;
+  }
   if (c.expect.length) {
     pos++;
     if (c.hard) hardPos++;
@@ -52,6 +67,8 @@ const summary = [
   `At least one correct result: ${hit}/${pos} = ${pct(hit, pos)}  (hard paraphrases: ${hardHit}/${hardPos})`,
   `Precision of everything shown on should-match cases: ${shownCorrect}/${shownTotal} = ${pct(shownCorrect, shownTotal)}`,
   `False alarms on unrelated proposals: ${fp}/${neg} = ${pct(fp, neg)}`,
+  `Held-out (written after tuning): found ${holdout.hit}/${holdout.pos}, false alarms ${holdout.fp}/${holdout.neg}`,
+  `Held-out, verdicts only (match ≥ ${STRONG_MATCH}%): found ${holdout.strongHit}/${holdout.pos}, false alarms ${holdout.strongFp}/${holdout.neg}`,
 ];
 console.log(lines.join('\n'));
 console.log(`\n${summary.join('\n')}`);

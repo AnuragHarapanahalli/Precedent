@@ -67,11 +67,13 @@ modules:
         rejected ideas behind it, and flags decisions that may be outdated.
       prompt: resource:prompts;agent.md
       conversationStarters:
+        - Brief me on an issue before I start (e.g. SALES-47)
         - Why don't we support CSV export?
         - Has anyone proposed moving sessions to MongoDB before?
         - Which decisions need review?
       actions:
         - get-precedent
+        - brief-issue
         - record-decision
         - check-staleness
 
@@ -83,10 +85,24 @@ modules:
       name: Precedent
       tools:
         - get-precedent
+        - brief-issue
         - record-decision
         - check-staleness
 
   action:
+    - key: brief-issue
+      name: Brief me on an issue
+      function: actionBriefIssue
+      actionVerb: GET
+      description: Before work starts on a Jira issue, lists the past decisions and rejected
+        ideas it runs into, with a one-line verdict, the reason, the owner and whether a
+        decision may be outdated.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example SALES-47.
     - key: get-precedent
       name: Get precedent
       function: actionGetPrecedent
@@ -165,6 +181,8 @@ modules:
       handler: index.actionRecordDecision
     - key: actionCheckStaleness
       handler: index.actionCheckStaleness
+    - key: actionBriefIssue
+      handler: index.actionBriefIssue
     - key: stalenessJob
       handler: index.stalenessJob
     - key: onComment

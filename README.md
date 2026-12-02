@@ -10,15 +10,16 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 
 | Surface | Module | Status |
 |---|---|---|
-| Context card on Jira issues (rejected before / decision in place / may be outdated, confidence + why, owner + team, supersede, not relevant) | `jira:issuePanel` | working |
-| Create-time hint: "Summary — ⚠ N precedents found (see ⓘ)" while filling in the Create dialog | `jira:uiModifications` | working |
-| Decision list, impact counter, Scan site, Load sample data, Simulate 6 months, Enable create-time hints, Check decisions now | `jira:globalPage` | working |
-| Highlight text in Confluence → **Record as decision** (owner auto-filled, owning team from Teamwork Graph) | `confluence:contextMenu` | working |
-| Rovo agent "Precedent" + actions `get-precedent`, `record-decision`, `check-staleness` | `rovo:agent`, `action` | working (tested in Rovo chat) |
-| Same actions as MCP tools (Rovo Studio + external MCP clients) | `rovo:mcp` | working (tested from Claude Code: get-precedent returned DEC-26 / DEC-34) |
-| Assumption checks: JQL threshold (hourly + on demand) and "decision maker still in owning team" (Teamwork Graph, on demand) | `scheduledTrigger`, Teamwork Graph API | working |
-| Storage, shared by Jira + Confluence | Forge SQL (`decision`, `assumption`, `match_event`) | working |
-| Date/milestone check, Jira comment capture | — | todo |
+| Context card: a plain-language **verdict** ("⛔ Don't redo this — rejected: …"), the reason and where it came from, owner/team, supersede history; actions per state (Supersede / Still valid / Ask why / Not relevant). Weak matches only appear as "Possibly related". | `jira:issuePanel` | working |
+| Always-visible sidebar section with the verdicts | `jira:issueContext` | working |
+| Create dialog: the Summary label carries the verdict ("Summary — ⛔ Rejected Mar 2026: “CSV export” (…) · see ⓘ") | `jira:uiModifications` | working |
+| **Decision Health** page: Overview (health tiles, Needs attention, Most re-proposed ideas, Recent decision changes), Decision log, Setup; first-run guide on an empty site | `jira:globalPage` | working |
+| Capture: Confluence highlight → Record as decision; Jira issue ••• → Record decision (from a comment); owner auto-filled, owning team from Teamwork Graph, optional revisit (date or milestone issue) | `confluence:contextMenu`, `jira:issueAction` | working |
+| No-documentation reasons: inferred from comments, issue links and history; harvested from meeting notes; **Ask why** asks the decliner on the original issue and captures the reply | scan + `trigger` (comment events) | working |
+| Rovo agent "Precedent": `get-precedent`, `brief-issue` ("Brief me on SALES-47"), `record-decision`, `check-staleness` | `rovo:agent`, `action` | working (tested in Rovo chat) |
+| Same actions as MCP tools (Rovo Studio + external MCP clients) | `rovo:mcp` | working (tested from Claude Code) |
+| Decisions expire: JQL threshold, revisit date, milestone issue done, decision maker left the owning team (Teamwork Graph) | `scheduledTrigger`, Teamwork Graph API | working |
+| Storage, shared by Jira + Confluence | Forge SQL | working |
 
 ## For judges: install and try it (about 5 minutes)
 
@@ -26,7 +27,7 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 2. In Jira → **Apps → Precedent**. Enter a project key (e.g. your Kanban project `KAN`) → **Load sample data**.
    This creates 8 sample issues, 8 rejected ideas and 4 decisions, and turns on create-time hints for that project.
 3. **Create** an issue in that project, type the summary `Customer wants CSV export of reports` and press Tab:
-   the Summary label changes to "⚠ 2 precedents found (see ⓘ)" — click ⓘ.
+   the Summary label changes to "Summary — ⛔ Rejected …: “Add CSV export for customer reports” (…) · see ⓘ" — click ⓘ.
 4. Create it, open the issue, click the **apps icon** under the summary → **Precedent** to see the context card
    (Jira remembers this, so it stays open on later issues).
 5. In Confluence, highlight any text → **…** → **Record as decision**; it appears on the Precedent page in Jira.
@@ -40,11 +41,14 @@ context card and Confluence → Jira capture all worked.
 ## Matching accuracy
 
 `npm run eval` scores 30 labelled cases (20 should match, incl. 3 hard paraphrases; 10 should not)
-against the sample data plus real demo-site rows. Current results (see [eval/RESULTS.md](eval/RESULTS.md)):
+against the sample data plus real demo-site rows, plus 6 **held-out** cases written after tuning.
+Current results (see [eval/RESULTS.md](eval/RESULTS.md)):
 
-- Top result correct: **95%** (19/20) · at least one correct result: **95%**
+- Top result correct: **100%** (20/20, incl. 3/3 hard paraphrases via synonym groups)
 - Precision of everything shown: **96%** · false alarms on unrelated proposals: **0%** (0/10)
-- Known gap: true synonyms with no shared words ("on-premise" vs "self-host") are missed;
+- **Held-out** (honest check): 3/4 found; 2/2 near-topic proposals got weak matches (38%, 43%).
+  Because only matches ≥ 50% get a verdict, those show as "Possibly related" — **0/2 false alarms at the verdict level**.
+- Known gap: phrasing with no shared or synonym words ("on our own servers" vs "self-host") is missed;
   Rovo chat can still find these because it rephrases the question.
 
 ## MCP (bonus)

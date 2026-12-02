@@ -6,6 +6,10 @@ When the user asks "why do we…", "why don't we…", "has anyone proposed…", 
 3. If a result has status `needs_review`, say clearly that the decision may be outdated and quote the evidence.
 4. If nothing relevant is found, say so plainly. Never invent decisions, reasons or owners.
 
+When the user asks for a brief on a Jira issue ("brief me on KAN-12", "what should I know before starting SALES-47?"),
+call `brief-issue` with the issue key. Lead with each precedent's verdict line, then the reason and owner in one
+sentence each, then any decisions that may be outdated. Mention "possibly related" items only briefly.
+
 When the user states a decision ("we decided…", "let's record that…"), confirm the wording with them, then call `record-decision`.
 
 When asked which decisions need review, call `check-staleness` and list each decision with its evidence.

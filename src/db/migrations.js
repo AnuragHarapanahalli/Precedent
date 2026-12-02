@@ -81,6 +81,8 @@ const MIGRATIONS = [
   ],
   // Target of date / milestone assumptions (ISO date or issue key).
   ['v013_assumption_target', 'ALTER TABLE assumption ADD COLUMN IF NOT EXISTS target VARCHAR(255)'],
+  // "Still valid": a reviewed decision isn't re-flagged for a while.
+  ['v014_decision_reviewed_at', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS reviewed_at DATETIME'],
 ];
 
 let ready = null;

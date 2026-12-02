@@ -4,6 +4,7 @@ export {
   actionGetPrecedent,
   actionRecordDecision,
   actionCheckStaleness,
+  actionBriefIssue,
 } from './actions';
 export { stalenessJob } from './jobs/staleness';
 export { onComment } from './services/ask';

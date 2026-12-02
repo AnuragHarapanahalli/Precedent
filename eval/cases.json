@@ -37,6 +37,13 @@
     { "text": "Translate the help center into Spanish", "expect": [] },
     { "text": "Book an offsite venue for the sales kickoff", "expect": [] },
     { "text": "Set up SSO for the HR portal", "expect": [] },
-    { "text": "Refactor the report rendering code", "expect": [] }
+    { "text": "Refactor the report rendering code", "expect": [] },
+
+    { "text": "Customers keep asking to pull report data into Excel", "expect": ["rejected:Add CSV export for customer reports", "export-pdf-only"], "holdout": true },
+    { "text": "Can we host the analytics piece on our own servers?", "expect": ["rejected:Allow customers to self-host the analytics module"], "holdout": true, "hard": true },
+    { "text": "Move sessions over to NoSQL", "expect": ["rejected:Move session storage to MongoDB", "postgres-sessions"], "holdout": true },
+    { "text": "Give interns sign-off rights on expenses", "expect": ["rejected:Let interns approve expense reports"], "holdout": true },
+    { "text": "Refresh the mobile app store screenshots", "expect": [], "holdout": true },
+    { "text": "Update the expense policy wiki page", "expect": [], "holdout": true }
   ]
 }

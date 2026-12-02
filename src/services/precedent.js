@@ -1,8 +1,15 @@
 import { activeCandidates, dismissedFor, recordMatches } from '../db/repo';
 import { scoreCandidates } from '../matching/match';
+import { isStrong, verdictFor } from '../matching/hint';
 import { adfToText, getIssue } from './atlassian';
 
-const shape = ({ candidate: c, confidence, why }) => ({
+// Adds the plain-language verdict and whether the match is strong enough to show one.
+const shape = (match) => {
+  const p = baseShape(match);
+  return { ...p, strong: isStrong(p), verdict: verdictFor(p) };
+};
+
+const baseShape = ({ candidate: c, confidence, why }) => ({
   id: c.id,
   key: c.dkey,
   kind: c.status === 'needs_review' ? 'needs_review' : c.kind, // 'rejected' | 'decision' | 'needs_review'
@@ -18,6 +25,9 @@ const shape = ({ candidate: c, confidence, why }) => ({
       || (c.source_type === 'sample' && c.source_id),
   ),
   askedAt: c.ask_open_since ?? null,
+  supersedes: c.supersedes_key
+    ? { key: c.supersedes_key, title: c.supersedes_title, decidedAt: c.supersedes_date }
+    : null,
   occurrences: Number(c.occurrences ?? 1),
   owner: c.owner_name,
   team: c.team_name ?? null,

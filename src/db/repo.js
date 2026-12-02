@@ -99,7 +99,11 @@ async function decisionsWithAssumptions(where = '') {
     byDecision.get(a.decision_id).push(a);
   }
   const askedAt = new Map(asks.map((r) => [r.decision_id, r.asked_at]));
+  // Supersede history: which earlier decision each one replaced.
+  const all = where ? await q('SELECT id, dkey, title, decided_at, superseded_by FROM decision WHERE superseded_by IS NOT NULL') : decisions;
+  const replaced = new Map(all.filter((x) => x.superseded_by).map((x) => [x.superseded_by, x]));
   return decisions.map((d) => {
+    const prev = replaced.get(d.id);
     const list = byDecision.get(d.id) ?? [];
     const a = list.find((x) => Number(x.broken)) ?? list[0];
     return {
@@ -112,6 +116,9 @@ async function decisionsWithAssumptions(where = '') {
       broken: a?.broken ?? null,
       evidence: a?.evidence ?? null,
       ask_open_since: askedAt.get(d.id) ?? null,
+      supersedes_key: prev?.dkey ?? null,
+      supersedes_title: prev?.title ?? null,
+      supersedes_date: prev?.decided_at ?? null,
     };
   });
 }
@@ -154,7 +161,7 @@ export async function answerAsk(decisionId, { reason, ownerName, ownerAccountId 
 }
 
 export const listAssumptions = () =>
-  q(`SELECT a.*, d.dkey, d.title, d.owner_name, d.owner_account_id, d.team_ari, d.team_name
+  q(`SELECT a.*, d.dkey, d.title, d.owner_name, d.owner_account_id, d.team_ari, d.team_name, d.reviewed_at
      FROM assumption a JOIN decision d ON d.id = a.decision_id
      WHERE d.status IN ('active', 'needs_review')`);
 
@@ -167,6 +174,10 @@ export async function updateAssumption(id, value, broken, evidence = null) {
 
 export const setStatus = (decisionId, status) =>
   q('UPDATE decision SET status = ? WHERE id = ?', [status, decisionId]);
+
+/** "Still valid": back to active, and remember when it was reviewed. */
+export const markReviewed = (decisionId) =>
+  q("UPDATE decision SET status = 'active', reviewed_at = NOW() WHERE id = ?", [decisionId]);
 
 export async function supersede(oldId, newDecision) {
   const created = await upsertDecision(newDecision);

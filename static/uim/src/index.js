@@ -11,9 +11,9 @@ let defaultDescription;
 let defaultName;
 
 // In the newer Create dialog the description hides behind an ⓘ icon, so the
-// label itself announces that precedents were found.
-const labelFor = (name, count) =>
-  `${name} — ⚠ ${count} precedent${count === 1 ? '' : 's'} found (see ⓘ)`;
+// label itself carries the verdict (built server-side, e.g.
+// "Summary — ⛔ Rejected Mar 2026: “CSV export” (EU data residency) · see ⓘ").
+// Weak matches only add a quiet note to the ⓘ text and leave the label alone.
 
 function reset(field) {
   field.setDescription(defaultDescription);
@@ -33,16 +33,17 @@ async function showPrecedent(field) {
   }
   try {
     const context = await view.getContext();
-    const { hint, count } = await invoke('precedentHintForText', {
+    const { hint, label } = await invoke('precedentHintForText', {
       text,
       projectKey: context?.extension?.project?.key,
+      fieldName: defaultName,
     });
     if (!hint) {
       reset(field);
       return;
     }
     field.setDescription(hint);
-    field.setName(labelFor(defaultName, count));
+    field.setName(label ?? defaultName);
   } catch (err) {
     console.error('Precedent hint failed', err);
   }

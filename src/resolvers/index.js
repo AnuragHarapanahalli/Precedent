@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import { getByKey, listDecisions, setStatus, stats, recordMatch, supersede, upsertDecision } from '../db/repo';
+import { getByKey, listDecisions, markReviewed, stats, recordMatch, supersede, upsertDecision } from '../db/repo';
 import { precedentForIssue } from '../services/precedent';
 import { runScan } from '../services/scan';
 import { seedSampleData, simulateSixMonths } from '../services/seed';
@@ -8,7 +8,7 @@ import { getCurrentUserName, getHumanComments } from '../services/atlassian';
 import { askWhy } from '../services/ask';
 import { buildRevisit } from '../services/infer';
 import { precedentForText } from '../services/precedent';
-import { formatCreateHint } from '../matching/hint';
+import { createLabel, formatCreateHint } from '../matching/hint';
 import { enableCreateHints } from '../services/uim';
 import { probe as twgProbe, userTeams } from '../services/twg';
 
@@ -49,16 +49,22 @@ resolver.define('supersede', async ({ payload, context }) => {
   });
 });
 
+// "Still valid": the owner confirms an outdated-looking decision still holds.
 resolver.define('markReviewed', async ({ payload }) => {
-  const d = await getByKey(payload.decisionKey);
-  await setStatus(d.id, 'active');
+  const d = payload.decisionId ? { id: payload.decisionId } : await getByKey(payload.decisionKey);
+  if (!d) throw new Error('Unknown decision');
+  await markReviewed(d.id);
   return { ok: true };
 });
 
 // ── Create dialog (jira:uiModifications) ─────────────────────────────
 resolver.define('precedentHintForText', async ({ payload }) => {
   const matches = await precedentForText(String(payload?.text ?? ''), { project: payload?.projectKey });
-  return { hint: formatCreateHint(matches), count: matches.length };
+  return {
+    hint: formatCreateHint(matches),
+    label: createLabel(matches, payload?.fieldName || 'Summary'),
+    count: matches.length,
+  };
 });
 
 // ── Decisions page ───────────────────────────────────────────────────
