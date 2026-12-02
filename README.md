@@ -20,6 +20,23 @@ Category: **Apps for Business Teams** · Bonuses: Rovo agent, MCP, Teamwork Grap
 | Storage, shared by Jira + Confluence | Forge SQL (`decision`, `assumption`, `match_event`) | working |
 | Date/milestone check, Jira comment capture | — | todo |
 
+## For judges: install and try it (about 5 minutes)
+
+1. Open the installation link, pick your site, and **tick Confluence** as a connected app → Install.
+2. In Jira → **Apps → Precedent**. Enter a project key (e.g. your Kanban project `KAN`) → **Load sample data**.
+   This creates 8 sample issues, 8 rejected ideas and 4 decisions, and turns on create-time hints for that project.
+3. **Create** an issue in that project, type the summary `Customer wants CSV export of reports` and press Tab:
+   the Summary label changes to "⚠ 2 precedents found (see ⓘ)" — click ⓘ.
+4. Create it, open the issue, click the **apps icon** under the summary → **Precedent** to see the context card
+   (Jira remembers this, so it stays open on later issues).
+5. In Confluence, highlight any text → **…** → **Record as decision**; it appears on the Precedent page in Jira.
+6. Optional — **Rovo agent / MCP:** need Rovo enabled on the site (admin.atlassian.com → AI and Rovo).
+   Then Ask Rovo → switch agent to **Precedent** → "Why don't we support CSV export?".
+7. Optional — **Simulate 6 months** (same project key) → a decision turns "needs review" with evidence.
+
+Tested on a brand-new developer site (Dec 2, 2026): install, empty state, sample data, create-time hint,
+context card and Confluence → Jira capture all worked.
+
 ## Matching accuracy
 
 `npm run eval` scores 30 labelled cases (20 should match, incl. 3 hard paraphrases; 10 should not)
