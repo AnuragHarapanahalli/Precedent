@@ -128,7 +128,12 @@ export async function addMentionComment(issueKey, accountId, text) {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] } }),
+    body: JSON.stringify({
+      body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] },
+      // On service-desk issues, keep the question an internal note (never visible to
+      // customers). Ignored on non-service-desk issues.
+      properties: [{ key: 'sd.public.comment', value: { internal: true } }],
+    }),
   });
   return json(res);
 }
