@@ -12,6 +12,26 @@ modules:
       title: Precedent
       icon: resource:static;icon.svg
 
+  # ── Always-visible summary in the issue's right-hand details sidebar
+  # (the panel above has to be opened once per user; this one is there by default).
+  jira:issueContext:
+    - key: precedent-issue-context
+      title: Precedent
+      label: Past decisions & rejected ideas
+      resource: issue-context
+      resolver:
+        function: resolver
+      render: native
+
+  # ── Issue "•••" menu → Record decision (pick one of the issue's comments)
+  jira:issueAction:
+    - key: precedent-record-from-issue
+      title: Record decision
+      resource: record-from-issue
+      resolver:
+        function: resolver
+      render: native
+
   # ── Create-time hint: precedents shown under Summary in the Create dialog
   # Runs only where registered via the UI modifications REST API (see src/services/uim.js).
   jira:uiModifications:
@@ -125,6 +145,13 @@ modules:
       function: stalenessJob
       interval: hour
 
+  # "Ask why": the next useful reply on the original issue becomes the reason.
+  trigger:
+    - key: precedent-ask-why-replies
+      function: onComment
+      events:
+        - avi:jira:commented:issue
+
   sql:
     - key: main
       engine: mysql
@@ -140,8 +167,14 @@ modules:
       handler: index.actionCheckStaleness
     - key: stalenessJob
       handler: index.stalenessJob
+    - key: onComment
+      handler: index.onComment
 
 resources:
+  - key: issue-context
+    path: src/frontend/issue-context.jsx
+  - key: record-from-issue
+    path: src/frontend/record-from-issue.jsx
   - key: issue-panel
     path: src/frontend/issue-panel.jsx
   - key: decisions-page
@@ -182,3 +215,5 @@ permissions:
     - read:graph:page:confluence
     - read:confluence-content.summary
     - search:confluence
+    # Read page bodies to harvest the "Decisions" section of meeting notes.
+    - read:page:confluence

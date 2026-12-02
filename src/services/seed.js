@@ -1,6 +1,7 @@
 import sample from '../seed/sample-data.json';
 import { addAssumption, upsertDecision } from '../db/repo';
 import { addComment, createIssue, tryResolveWontDo } from './atlassian';
+import { monthsFrom } from './infer';
 
 const LABEL = 'precedent-sample';
 const monthsAgo = (n) => new Date(Date.now() - n * 30 * 864e5).toISOString();
@@ -59,6 +60,10 @@ export async function seedSampleData(projectKey, siteUrl) {
         jql: d.assumption.jql.replaceAll('{project}', projectKey),
         threshold: d.assumption.threshold,
       });
+    }
+    if (created && d.revisitMonthsFromNow != null) {
+      const target = monthsFrom(d.revisitMonthsFromNow);
+      await addAssumption(id, { kind: 'revisit_date', target, description: `Revisit after ${target}` });
     }
   }
   return out;

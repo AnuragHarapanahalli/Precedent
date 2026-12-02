@@ -4,7 +4,9 @@ import { precedentForIssue } from '../services/precedent';
 import { runScan } from '../services/scan';
 import { seedSampleData, simulateSixMonths } from '../services/seed';
 import { checkAllAssumptions } from '../jobs/staleness';
-import { getCurrentUserName } from '../services/atlassian';
+import { getCurrentUserName, getHumanComments } from '../services/atlassian';
+import { askWhy } from '../services/ask';
+import { buildRevisit } from '../services/infer';
 import { precedentForText } from '../services/precedent';
 import { formatCreateHint } from '../matching/hint';
 import { enableCreateHints } from '../services/uim';
@@ -85,23 +87,51 @@ resolver.define('myTeams', ({ context }) =>
     return [];
   }));
 
-// ── Confluence capture ───────────────────────────────────────────────
-resolver.define('recordFromConfluence', async ({ payload, context }) => {
-  const content = context.extension?.content;
+// ── "Ask why" (issue panel) ─────────────────────────────────────────
+resolver.define('askWhy', ({ payload, context }) =>
+  askWhy(payload.decisionId, context.extension?.issue?.key ?? null));
+
+// ── Capture (shared by Confluence highlight and the Jira issue action) ─
+async function recordCaptured(payload, context, source) {
   return upsertDecision({
     kind: 'decision',
     type: payload.type,
     title: payload.title,
     statement: payload.statement,
-    rationale: payload.rationale,
+    rationale: payload.rationale || null,
+    rationaleSource: 'manual',
     ownerName: payload.ownerName ?? (await getCurrentUserName()),
-    ownerAccountId: context.accountId,
+    // From a Jira comment, the decision maker is the comment's author.
+    ownerAccountId: payload.ownerAccountId ?? context.accountId,
     teamAri: payload.teamAri ?? null,
     teamName: payload.teamName ?? null,
+    revisit: buildRevisit(payload.revisit, payload.revisitIssue),
     decidedAt: new Date().toISOString(),
+    ...source,
+  });
+}
+
+resolver.define('recordFromConfluence', ({ payload, context }) => {
+  const content = context.extension?.content;
+  return recordCaptured(payload, context, {
     sourceType: 'confluence-highlight',
     sourceId: `${content?.id ?? 'page'}-${Date.now()}`,
     sourceUrl: content?.id && siteUrl(context) ? `${siteUrl(context)}/wiki/pages/viewpage.action?pageId=${content.id}` : null,
+  });
+});
+
+// Jira issue action: the issue's comments to pick from (as the user).
+resolver.define('issueComments', ({ context }) =>
+  getHumanComments(context.extension.issue.key, { asUser: true, max: 30 }));
+
+resolver.define('recordFromIssue', ({ payload, context }) => {
+  const key = context.extension.issue.key;
+  const base = siteUrl(context) ? `${siteUrl(context)}/browse/${key}` : null;
+  return recordCaptured(payload, context, {
+    sourceType: 'jira-comment',
+    sourceId: `${key}#${payload.commentId ?? Date.now()}`,
+    sourceUrl: base && payload.commentId ? `${base}?focusedCommentId=${payload.commentId}` : base,
+    scopeProject: key.split('-')[0],
   });
 });
 

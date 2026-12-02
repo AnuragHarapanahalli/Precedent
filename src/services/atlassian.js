@@ -77,6 +77,71 @@ export async function getLastComment(issueKey) {
   return c ? { text: adfToText(c.body).trim(), author: c.author?.displayName, created: c.created } : null;
 }
 
+/** Comments written by people (newest first), as plain text. */
+export async function getHumanComments(issueKey, { max = 20, asUser = false } = {}) {
+  const res = await jira(asUser).requestJira(
+    route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=${max}`,
+    { headers: { Accept: 'application/json' } },
+  );
+  return ((await json(res)).comments ?? [])
+    .filter((x) => !/automation|bot\b/i.test(x.author?.displayName ?? '') && x.author?.accountType !== 'app')
+    .map((x) => ({
+      id: x.id,
+      text: adfToText(x.body).trim(),
+      author: x.author?.displayName ?? null,
+      accountId: x.author?.accountId ?? null,
+      created: x.created,
+    }))
+    .filter((x) => x.text);
+}
+
+/** Issue change history (for "who resolved this"). */
+export async function getChangelog(issueKey) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/changelog?maxResults=100`, {
+    headers: { Accept: 'application/json' },
+  });
+  return (await json(res)).values ?? [];
+}
+
+/** Basic fields of an issue as the app (status category, reporter, summary). */
+export async function getIssueBasics(issueKey) {
+  const res = await api.asApp().requestJira(
+    route`/rest/api/3/issue/${issueKey}?fields=summary,status,reporter,resolution`,
+    { headers: { Accept: 'application/json' } },
+  );
+  return json(res);
+}
+
+export async function getUserName(accountId) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${accountId}`, {
+    headers: { Accept: 'application/json' },
+  });
+  return (await json(res)).displayName ?? null;
+}
+
+/** Post a comment that @mentions someone. Runs as the user who asked, so it reads as theirs. */
+export async function addMentionComment(issueKey, accountId, text) {
+  const content = [
+    ...(accountId ? [{ type: 'mention', attrs: { id: accountId } }, { type: 'text', text: ' ' }] : []),
+    { type: 'text', text },
+  ];
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] } }),
+  });
+  return json(res);
+}
+
+/** Confluence page body in storage format (as the user). */
+export async function getConfluencePageStorage(pageId) {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`, {
+    headers: { Accept: 'application/json' },
+  });
+  const page = await json(res);
+  return { title: page.title, storage: page.body?.storage?.value ?? '', webui: page._links?.webui ?? null };
+}
+
 export async function createIssue({ projectKey, summary, description, labels = [], issueType = 'Task' }) {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue`, {
     method: 'POST',

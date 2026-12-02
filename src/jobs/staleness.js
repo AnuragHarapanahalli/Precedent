@@ -1,5 +1,6 @@
 import { listAssumptions, setStatus, updateAssumption } from '../db/repo';
-import { countIssues } from '../services/atlassian';
+import { countIssues, getIssueBasics } from '../services/atlassian';
+import { isRevisitDue } from '../services/infer';
 import { teamMemberAccountIds } from '../services/twg';
 
 /** jql_threshold: "fewer than N matching issues in the last 30 days". */
@@ -8,6 +9,30 @@ async function checkThreshold(a) {
   const broken = value >= a.threshold;
   return { value, broken, evidence: broken ? `${value} in the last 30 days (threshold ${a.threshold})` : null };
 }
+
+/** revisit_date: "revisit on/after <date>". */
+function checkRevisitDate(a) {
+  const broken = isRevisitDue(a.target);
+  return { value: null, broken, evidence: broken ? `Revisit date ${a.target} has passed` : null };
+}
+
+/** milestone: "revisit when <issue> is done". */
+async function checkMilestone(a) {
+  const issue = await getIssueBasics(a.target);
+  const done = issue?.fields?.status?.statusCategory?.key === 'done';
+  return {
+    value: null,
+    broken: done,
+    evidence: done ? `${a.target} is done (“${issue.fields.summary}”)` : null,
+  };
+}
+
+const CHECKS = {
+  jql_threshold: checkThreshold,
+  revisit_date: checkRevisitDate,
+  milestone: checkMilestone,
+  owner_in_team: checkOwnerInTeam,
+};
 
 /** owner_in_team: the decision maker still belongs to the owning team (Teamwork Graph). */
 async function checkOwnerInTeam(a) {
@@ -35,7 +60,9 @@ export async function checkAllAssumptions({ decisionKey, includePeople = false }
   for (const a of assumptions) {
     let result;
     try {
-      result = a.kind === 'owner_in_team' ? await checkOwnerInTeam(a) : await checkThreshold(a);
+      const check = CHECKS[a.kind];
+      if (!check) continue;
+      result = await check(a);
     } catch (err) {
       console.error(`Assumption check failed for ${a.dkey}`, err.message);
       continue;
@@ -51,6 +78,7 @@ export async function checkAllAssumptions({ decisionKey, includePeople = false }
 
 // scheduledTrigger handler (no user context → threshold checks only)
 export async function stalenessJob() {
-  await checkAllAssumptions();
+  const { checked, flagged } = await checkAllAssumptions();
+  console.log(`staleness job: checked ${checked}, flagged ${flagged.length}`);
   return { statusCode: 200 };
 }

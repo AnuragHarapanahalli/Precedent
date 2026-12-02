@@ -10,6 +10,14 @@ const shape = ({ candidate: c, confidence, why }) => ({
   statement: c.statement,
   rationale: c.rationale,
   noReason: !c.rationale,
+  // Where the reason came from, so people can judge how much to trust it.
+  reasonSource: c.rationale ? c.rationale_source ?? null : null,
+  // "Ask why" is possible when the precedent points at a Jira issue.
+  canAsk: !c.rationale && Boolean(
+    String(c.related_keys ?? '').split(',').filter(Boolean)[0]
+      || (c.source_type === 'sample' && c.source_id),
+  ),
+  askedAt: c.ask_open_since ?? null,
   occurrences: Number(c.occurrences ?? 1),
   owner: c.owner_name,
   team: c.team_name ?? null,

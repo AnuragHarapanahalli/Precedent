@@ -109,7 +109,8 @@
       "rationale": "Unlimited free projects cannibalised the Starter plan in the 2025 experiment.",
       "owner": "Product (Maya Chen)",
       "type": "product",
-      "monthsAgo": 11
+      "monthsAgo": 11,
+      "revisitMonthsFromNow": -1
     },
     {
       "id": "vendor-soc2",

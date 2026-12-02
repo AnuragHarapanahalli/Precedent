@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, Textfield,
+  Box, Button, Em, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, Textfield,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -10,6 +10,52 @@ const KIND = {
   needs_review: { label: 'May be outdated', appearance: 'moved' },
 };
 
+// How a reason was obtained — shown so people know how much to trust it.
+const SOURCE = {
+  link: 'from an issue link',
+  inferred: 'inferred from the discussion',
+  asked: 'answered when asked',
+  'meeting-notes': 'from meeting notes',
+};
+
+/** No reason on record: ask the person who declined it, right on the original issue. */
+function AskWhy({ item, onChange }) {
+  const [state, setState] = useState(item.askedAt ? 'asked' : 'idle');
+  const [error, setError] = useState(null);
+  if (state === 'asked') {
+    return <Text>No reason recorded yet — asked on the original issue, waiting for a reply.</Text>;
+  }
+  return (
+    <Stack space="space.050">
+      <Text>No reason recorded.</Text>
+      {item.canAsk && (
+        <Inline space="space.100" alignBlock="center">
+          <Button
+            spacing="compact"
+            isDisabled={state === 'asking'}
+            onClick={async () => {
+              setState('asking');
+              setError(null);
+              try {
+                await invoke('askWhy', { decisionId: item.id });
+                setState('asked');
+                onChange?.();
+              } catch (e) {
+                setError(e.message);
+                setState('idle');
+              }
+            }}
+          >
+            {state === 'asking' ? 'Asking…' : 'Ask why'}
+          </Button>
+          <Text size="small">Posts a question on the original issue; the reply is remembered.</Text>
+        </Inline>
+      )}
+      {error && <Text size="small">Couldn't ask: {error}</Text>}
+    </Stack>
+  );
+}
+
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '');
 
 function SupersedeForm({ item, onDone }) {
@@ -18,7 +64,9 @@ function SupersedeForm({ item, onDone }) {
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
-    await invoke('supersede', { decisionKey: item.key, title: item.title, statement, rationale });
+    // The new decision gets its own title from what was decided, not the old one.
+    const title = (statement.split(/(?<=\p{L}{3}[.!?])\s/u)[0] ?? statement).slice(0, 80);
+    await invoke('supersede', { decisionKey: item.key, title, statement, rationale });
     onDone();
   };
   return (
@@ -44,9 +92,14 @@ function Item({ item, onChange }) {
         </Inline>
         <Text weight="medium">{item.title}</Text>
         {item.occurrences > 1 && <Text>Rejected {item.occurrences} times</Text>}
-        {item.rationale
-          ? <Text><Strong>Why:</Strong> {item.rationale}</Text>
-          : <Text>No reason recorded — ask the owner before redoing this.</Text>}
+        {item.rationale ? (
+          <Text>
+            <Strong>Why:</Strong> {item.rationale}
+            {SOURCE[item.reasonSource] ? <Em> ({SOURCE[item.reasonSource]})</Em> : null}
+          </Text>
+        ) : (
+          <AskWhy item={item} onChange={onChange} />
+        )}
         {(item.owner || item.team) && (
           <Text><Strong>Owner:</Strong> {[item.owner, item.team && `team ${item.team}`].filter(Boolean).join(' · ')}</Text>
         )}

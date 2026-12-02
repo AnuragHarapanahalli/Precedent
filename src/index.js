@@ -6,3 +6,4 @@ export {
   actionCheckStaleness,
 } from './actions';
 export { stalenessJob } from './jobs/staleness';
+export { onComment } from './services/ask';

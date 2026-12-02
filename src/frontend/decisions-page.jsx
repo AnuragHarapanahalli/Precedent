@@ -23,6 +23,8 @@ const FILTERS = [
 const rank = (r) =>
   (r.status === 'needs_review' ? 0 : 10) + (r.kind === 'decision' ? 0 : 2) + (r.rationale ? 0 : 4) + (r.status === 'superseded' ? 20 : 0);
 
+const REASON_TAG = { link: 'from link', inferred: 'inferred', asked: 'asked', 'meeting-notes': 'meeting notes' };
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Plain-English summary of each action's result. */
@@ -30,7 +32,9 @@ function describe(action, r, projectKey) {
   switch (action) {
     case 'scan':
       return `Scanned the site: ${plural(r.rejectedIssues, "Won't-Do issue")} grouped into ${plural(r.rejectedGroups, 'rejected idea')} `
-        + `(${r.newRejected} new), plus ${plural(r.newDecisions, 'new decision')} from Confluence.`
+        + `(${r.newRejected} new), plus ${plural(r.newDecisions, 'new decision')} from Confluence decision pages`
+        + ` and ${plural(r.newMeetingDecisions ?? 0, 'new decision')} from meeting notes.`
+        + ' Reasons were inferred from comments, issue links and history where nobody wrote one.'
         + (r.capped ? ' Stopped at the 500-issue limit.' : '');
     case 'seed':
       return `Loaded sample data into ${projectKey}: ${plural(r.issues, 'issue')}, ${plural(r.rejected, 'rejected idea')} and ${plural(r.decisions, 'decision')}. `
@@ -122,6 +126,10 @@ const App = () => {
           <Stat label="Rejected ideas" value={s.rejected} />
           <Stat label="Repeat proposals caught" value={s.caught} />
           <Stat label="Need review" value={s.needsReview} />
+          <Stat
+            label={`Reasons known${s.reasonsRecovered ? ` (${s.reasonsRecovered} recovered automatically)` : ''}`}
+            value={`${s.reasonsKnownPct}%`}
+          />
           <Stat label={`Hours saved (est. ${HOURS_PER_CATCH}h per catch)`} value={s.caught * HOURS_PER_CATCH} />
         </Inline>
       )}
@@ -205,7 +213,12 @@ const App = () => {
             cells: [
               { key: 'k', content: r.dkey },
               { key: 't', content: Number(r.occurrences) > 1 ? `${r.title} (×${r.occurrences})` : r.title },
-              { key: 'why', content: r.rationale ? r.rationale.slice(0, 120) : 'No reason recorded' },
+              {
+                key: 'why',
+                content: r.rationale
+                  ? `${r.rationale.slice(0, 120)}${REASON_TAG[r.rationale_source] ? ` (${REASON_TAG[r.rationale_source]})` : ''}`
+                  : r.ask_open_since ? 'No reason yet — asked, waiting for a reply' : 'No reason recorded',
+              },
               { key: 'kind', content: r.kind === 'rejected' ? 'Rejected idea' : 'Decision' },
               {
                 key: 's',

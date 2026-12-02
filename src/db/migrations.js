@@ -63,6 +63,24 @@ const MIGRATIONS = [
   // No-op on every existing install: proves the IF NOT EXISTS form is accepted
   // (on sites where v001–v009 already ran, those statements are never re-executed).
   ['v010_verify_idempotent_ddl', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS team_name VARCHAR(255)'],
+  // Where the reason came from: comment | link | inferred | asked | manual | meeting-notes
+  ['v011_decision_rationale_source', 'ALTER TABLE decision ADD COLUMN IF NOT EXISTS rationale_source VARCHAR(20)'],
+  // "Ask why": a question posted on the original issue, answered by the next useful reply.
+  [
+    'v012_ask_request',
+    `CREATE TABLE IF NOT EXISTS ask_request (
+      id                VARCHAR(36)  PRIMARY KEY,
+      decision_id       VARCHAR(36)  NOT NULL,
+      source_issue_key  VARCHAR(50)  NOT NULL,
+      asked_from_key    VARCHAR(50),
+      asked_account_id  VARCHAR(128),
+      comment_id        VARCHAR(50),
+      status            VARCHAR(20)  NOT NULL DEFAULT 'open',
+      created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+  ],
+  // Target of date / milestone assumptions (ISO date or issue key).
+  ['v013_assumption_target', 'ALTER TABLE assumption ADD COLUMN IF NOT EXISTS target VARCHAR(255)'],
 ];
 
 let ready = null;

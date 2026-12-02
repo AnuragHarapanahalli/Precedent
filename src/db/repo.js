@@ -35,12 +35,17 @@ export async function upsertDecision(d) {
       // Re-scan: refresh the grouped counts. Harvested rows (replaceReason) take the
       // freshly computed reason/owner, so a reason later judged invalid is cleared;
       // otherwise only fill in values that were missing.
-      const reasonSql = d.replaceReason ? '?' : 'COALESCE(?, rationale)';
-      const ownerSql = d.replaceReason ? '?' : 'COALESCE(?, owner_name)';
+      // A reason someone gave via "Ask why" is never overwritten by a re-scan.
+      const keepAsked = "rationale_source = 'asked'";
+      const pick = (col) => (d.replaceReason ? `IF(${keepAsked}, ${col}, ?)` : `COALESCE(?, ${col})`);
       await q(
-        `UPDATE decision SET occurrences = ?, related_keys = ?, rationale = ${reasonSql},
-           owner_name = ${ownerSql}, source_url = COALESCE(?, source_url) WHERE id = ?`,
-        [d.occurrences ?? 1, d.relatedKeys ?? null, d.rationale ?? null, d.ownerName ?? null, d.sourceUrl ?? null, existing.id],
+        `UPDATE decision SET occurrences = ?, related_keys = ?, rationale = ${pick('rationale')},
+           rationale_source = ${pick('rationale_source')}, owner_name = ${pick('owner_name')},
+           owner_account_id = ${pick('owner_account_id')}, source_url = COALESCE(?, source_url) WHERE id = ?`,
+        [
+          d.occurrences ?? 1, d.relatedKeys ?? null, d.rationale ?? null, d.rationale ? d.rationaleSource ?? null : null,
+          d.ownerName ?? null, d.ownerAccountId ?? null, d.sourceUrl ?? null, existing.id,
+        ],
       );
       return { id: existing.id, dkey: existing.dkey, created: false };
     }
@@ -52,16 +57,21 @@ export async function upsertDecision(d) {
     `INSERT INTO decision
       (id, dkey, title, statement, rationale, type, kind, status, owner_name, decided_at,
        source_type, source_id, source_url, scope_project, keywords, occurrences, related_keys,
-       owner_account_id, team_ari, team_name)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       owner_account_id, team_ari, team_name, rationale_source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, dkey, d.title, d.statement ?? null, d.rationale ?? null, d.type ?? 'product',
       d.kind ?? 'decision', d.ownerName ?? null, toDate(d.decidedAt),
       d.sourceType, d.sourceId ?? null, d.sourceUrl ?? null, d.scopeProject ?? null, keywords,
       d.occurrences ?? 1, d.relatedKeys ?? null,
       d.ownerAccountId ?? null, d.teamAri ?? null, d.teamName ?? null,
+      d.rationale ? d.rationaleSource ?? 'manual' : null,
     ],
   );
+  // Optional revisit check chosen at capture time: { kind: 'revisit_date' | 'milestone', target, description }.
+  if (d.revisit?.kind && d.revisit?.target) {
+    await addAssumption(id, d.revisit);
+  }
   // A decision owned by a team gets a people check: "the decision maker is still in that team".
   if (d.teamAri && d.ownerAccountId) {
     await addAssumption(id, {
@@ -72,25 +82,75 @@ export async function upsertDecision(d) {
   return { id, dkey, created: true };
 }
 
-export const listDecisions = () =>
-  q(`SELECT d.*, a.description AS assumption, a.kind AS assumption_kind, a.observed_value, a.threshold,
-            a.broken, a.evidence
-     FROM decision d LEFT JOIN assumption a ON a.decision_id = d.id
-     ORDER BY d.decided_at DESC`);
+/**
+ * Decisions with their headline assumption (a broken one first) and whether an
+ * "Ask why" is waiting for an answer. A decision can have several assumptions
+ * (e.g. owning team + revisit date), so they are merged here rather than joined.
+ */
+async function decisionsWithAssumptions(where = '') {
+  const [decisions, assumptions, asks] = await Promise.all([
+    q(`SELECT * FROM decision ${where} ORDER BY decided_at DESC`),
+    q('SELECT * FROM assumption'),
+    q("SELECT decision_id, MAX(created_at) AS asked_at FROM ask_request WHERE status = 'open' GROUP BY decision_id"),
+  ]);
+  const byDecision = new Map();
+  for (const a of assumptions) {
+    if (!byDecision.has(a.decision_id)) byDecision.set(a.decision_id, []);
+    byDecision.get(a.decision_id).push(a);
+  }
+  const askedAt = new Map(asks.map((r) => [r.decision_id, r.asked_at]));
+  return decisions.map((d) => {
+    const list = byDecision.get(d.id) ?? [];
+    const a = list.find((x) => Number(x.broken)) ?? list[0];
+    return {
+      ...d,
+      assumption: a?.description ?? null,
+      assumption_kind: a?.kind ?? null,
+      assumption_count: list.length,
+      observed_value: a?.observed_value ?? null,
+      threshold: a?.threshold ?? null,
+      broken: a?.broken ?? null,
+      evidence: a?.evidence ?? null,
+      ask_open_since: askedAt.get(d.id) ?? null,
+    };
+  });
+}
 
-export const activeCandidates = () =>
-  q(`SELECT d.*, a.description AS assumption, a.kind AS assumption_kind, a.observed_value, a.threshold,
-            a.evidence
-     FROM decision d LEFT JOIN assumption a ON a.decision_id = d.id
-     WHERE d.status IN ('active', 'needs_review')`);
+export const listDecisions = () => decisionsWithAssumptions();
+export const activeCandidates = () => decisionsWithAssumptions("WHERE status IN ('active', 'needs_review')");
 
 export const getByKey = async (dkey) => (await q('SELECT * FROM decision WHERE dkey = ?', [dkey]))[0];
+export const getById = async (id) => (await q('SELECT * FROM decision WHERE id = ?', [id]))[0];
 
-export async function addAssumption(decisionId, { kind = 'jql_threshold', description, jql = null, threshold = null }) {
+export async function addAssumption(decisionId, {
+  kind = 'jql_threshold', description, jql = null, threshold = null, target = null,
+}) {
   await q(
-    'INSERT INTO assumption (id, decision_id, kind, description, jql, threshold) VALUES (?, ?, ?, ?, ?, ?)',
-    [randomUUID(), decisionId, kind, description, jql, threshold],
+    'INSERT INTO assumption (id, decision_id, kind, description, jql, threshold, target) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [randomUUID(), decisionId, kind, description, jql, threshold, target],
   );
+}
+
+// ── "Ask why" ─────────────────────────────────────────────────────────
+export async function createAsk({ decisionId, sourceIssueKey, askedFromKey, askedAccountId, commentId }) {
+  await q(
+    `INSERT INTO ask_request (id, decision_id, source_issue_key, asked_from_key, asked_account_id, comment_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [randomUUID(), decisionId, sourceIssueKey, askedFromKey ?? null, askedAccountId ?? null, commentId ?? null],
+  );
+}
+
+export const openAsksForIssue = (issueKey) =>
+  q("SELECT * FROM ask_request WHERE source_issue_key = ? AND status = 'open'", [issueKey]);
+
+/** Store the answer as the decision's reason and close every open ask for it. */
+export async function answerAsk(decisionId, { reason, ownerName, ownerAccountId }) {
+  await q(
+    `UPDATE decision SET rationale = ?, rationale_source = 'asked',
+       owner_name = COALESCE(owner_name, ?), owner_account_id = COALESCE(owner_account_id, ?) WHERE id = ?`,
+    [reason, ownerName ?? null, ownerAccountId ?? null, decisionId],
+  );
+  await q("UPDATE ask_request SET status = 'answered' WHERE decision_id = ? AND status = 'open'", [decisionId]);
 }
 
 export const listAssumptions = () =>
@@ -141,13 +201,21 @@ export const dismissedFor =async (issueKey) =>
 export async function stats() {
   const [d] = await q(
     `SELECT SUM(kind = 'decision') AS decisions, SUM(kind = 'rejected') AS rejected,
-            SUM(status = 'needs_review') AS needsReview FROM decision`,
+            SUM(status = 'needs_review') AS needsReview,
+            SUM(rationale IS NOT NULL AND rationale <> '') AS withReason, COUNT(*) AS total,
+            SUM(rationale_source IN ('link', 'inferred', 'asked')) AS recovered
+     FROM decision WHERE status <> 'superseded'`,
   );
   const [m] = await q("SELECT COUNT(DISTINCT issue_key) AS caught FROM match_event WHERE verdict <> 'dismissed'");
+  const total = Number(d?.total ?? 0);
   return {
     decisions: Number(d?.decisions ?? 0),
     rejected: Number(d?.rejected ?? 0),
     needsReview: Number(d?.needsReview ?? 0),
     caught: Number(m?.caught ?? 0),
+    // Share of precedents that say *why* — and how many of those Precedent recovered
+    // without anyone documenting them (inferred from links/comments, or asked on demand).
+    reasonsKnownPct: total ? Math.round((Number(d?.withReason ?? 0) / total) * 100) : 0,
+    reasonsRecovered: Number(d?.recovered ?? 0),
   };
 }
